@@ -45,6 +45,17 @@ describe("i18n dictionaries", () => {
     expect(leaves(zhCN)).toEqual(spanish);
   });
 
+  it("uses writing terminology in Chinese", () => {
+    expect(zhCN.nav.bible).toBe("设定集");
+    expect(zhCN.schema.bible.label).toBe("设定集");
+    expect(zhCN.schema.bible.sections.canonRules.label).toBe("核心设定");
+    expect(zhCN.cast.voiceTab).toBe("文风");
+    expect(zhCN.schema.voice.label).toBe("文风");
+    expect(zhCN.schema.character.fields.portrait.label).toBe("立绘");
+    expect(zhCN.schema.scene.fields.movement.label).toBe("叙事阶段");
+    expect(zhCN.media.title).toBe("素材库");
+  });
+
   it("has no blank translated strings", () => {
     const dictionaries = { es, en, "zh-CN": zhCN };
     for (const [locale, dictionary] of Object.entries(dictionaries)) {
