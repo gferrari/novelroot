@@ -1,0 +1,82 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  typescript:
+    name: App, core and MCP
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "26"
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - run: npm --prefix app ci
+      - run: npm --prefix app run typecheck
+      - run: npm --prefix app test
+      - run: npm --prefix app run build
+      - run: npm --prefix core run typecheck
+      - run: npm --prefix core test
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "26"
+          cache: npm
+          cache-dependency-path: mcp/package-lock.json
+      - run: npm --prefix mcp ci
+      - run: npm --prefix mcp run typecheck
+      - run: npm --prefix mcp test
+
+  python:
+    name: Python format and migration tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m unittest discover -s tests
+
+  windows:
+    name: Rust and Windows no-bundle build
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "26"
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - run: npm --prefix app ci
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "26"
+          cache: npm
+          cache-dependency-path: mcp/package-lock.json
+      - run: npm --prefix mcp ci
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: "1.99"
+          targets: x86_64-pc-windows-msvc
+      - run: npm --prefix app run build:mcp
+      - run: cargo test --manifest-path app/src-tauri/Cargo.toml --locked
+      - run: npm --prefix app run tauri:build
+      - name: Verify no-bundle output
+        shell: pwsh
+        run: |
+          $exe = "app/src-tauri/target/release/novelroot.exe"
+          if (-not (Test-Path $exe)) { throw "Missing novelroot.exe" }
+          $installers = Get-ChildItem "app/src-tauri/target/release" -Recurse -File |
+            Where-Object { $_.Extension -eq ".msi" -or $_.Name -like "*-setup.exe" }
+          if ($installers) { throw "Unexpected installers: $($installers.FullName -join ', ')" }

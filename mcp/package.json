@@ -1,0 +1,25 @@
+{
+  "name": "@novelroot/mcp",
+  "version": "0.1.0-alpha.1",
+  "private": true,
+  "type": "module",
+  "description": "NovelRoot MCP server over stdio and the shared TypeScript core",
+  "license": "SEE LICENSE IN ../LICENSE.md",
+  "scripts": {
+    "start": "node src/index.ts",
+    "benchmark:tokens": "node scripts/token-benchmark.mjs",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "1.32.2",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.11",
+    "esbuild": "0.28.2",
+    "postject": "1.0.0-alpha.6",
+    "typescript": "~6.0.3",
+    "vitest": "^5.1.2"
+  }
+}

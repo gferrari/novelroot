@@ -1,0 +1,20 @@
+{
+  "name": "The Midnight Relay",
+  "version": 1,
+  "created": 1795910400,
+  "sample": true,
+  "language": "en",
+  "description": "An original, copyright-free micro visual novel for exploring NovelRoot: branching choices, flags, conditions, five endings, Media, Map and PDF export.",
+  "customFields": {
+    "scene": [
+      {
+        "key": "clue",
+        "heading": "Clue",
+        "label": "Clue",
+        "type": "text",
+        "rows": 2,
+        "after": "authorNotes"
+      }
+    ]
+  }
+}

@@ -1,0 +1,54 @@
+export type McpServerConfig = {
+  command: string;
+  args: string[];
+  env: Record<string, string>;
+};
+
+export type McpClientConfig = {
+  mcpServers: {
+    novelroot: McpServerConfig;
+  };
+};
+
+export type McpActivation = {
+  config: McpClientConfig;
+  prompt: string;
+};
+
+/**
+ * Builds the client configuration and the agent-facing prompt copied by the
+ * app. The UI is Spanish, but this prompt is English because it is pasted into
+ * third-party agents and MCP clients.
+ */
+export function buildMcpActivation(command: string, workspace: string): McpActivation {
+  const config: McpClientConfig = {
+    mcpServers: {
+      novelroot: {
+        command,
+        args: [],
+        env: { NOVELROOT_WORKSPACE: workspace },
+      },
+    },
+  };
+  const json = JSON.stringify(config, null, 2);
+  return {
+    config,
+    prompt: `Enable the NovelRoot MCP server for this project.
+
+Work incrementally: do not read the whole project. Request only the fields or ranges you need, prefer small patches, and do not repeat file content in your replies. Start with list_workspace and use revisions to avoid re-reading. Use validate_project with type, id, path or chapter to validate only the changed scope. Use simulate_script to test jumps, conditions and state without writing anything.
+
+Workspace layout: bible/, structure/, script/, cast/, style/, locations/, documents/, notes/ and media/. locations/ is the place catalogue. Scene and location backgrounds store bg_* asset ids, character portraits store relative media/characters/... paths, and [sound] stores an audio asset id. Media metadata lives in media/index.json and binaries live under media/. Manage Media in NovelRoot: do not edit media/index.json or binary files with Markdown tools. Media is intentionally excluded from list_workspace, search_project and validate_project.
+
+Before editing:
+- Call read_entity, read_script, or get_recent_activity.
+- If activity.actor is "user" or "external", or activityStale is true, re-read and reconcile before patching.
+- Do not edit from memory. save_entity and edit_markdown require ifMatch or expectedMtimeMs; a Conflict means you must re-read.
+- overwrite: true is a dangerous escape hatch; use it only when the user explicitly asks.
+
+System activity is metadata, not Markdown: it lives in .novelroot/activity.jsonl. Do not edit that file by hand.
+
+The executable is bundled with NovelRoot. Do not install Node or start HTTP. The server starts on demand when the MCP client uses it and can only access the configured workspace. It stays available only while NovelRoot is open; if the connection closes, ask the user to open NovelRoot again. Explicit configuration:
+
+${json}`,
+  };
+}

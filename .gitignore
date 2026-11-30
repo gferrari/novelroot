@@ -1,0 +1,40 @@
+# Build output
+node_modules/
+app/node_modules/
+app/dist/
+app/src-tauri/target/
+app/src-tauri/gen/
+app/src-tauri/binaries/
+mcp/dist/
+
+# Local workspace noise
+*.bak-auto
+*.tmp-*
+.*.tmp-*
+workspaces/*/exports/
+workspaces/*/
+!workspaces/the-midnight-relay/
+.novelroot/
+.novelmark/
+
+# Python tooling
+__pycache__/
+*.py[cod]
+
+# Editor and OS files
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Logs
+*.log
+
+# Local distribution builds (never source-controlled)
+portable/
+
+# Known development artefacts
+styles.css
+app/palette-gallery.html
+/opencode.jsonc

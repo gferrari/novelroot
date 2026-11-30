@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="dark light" />
+    <title>NovelRoot</title>
+    <style>
+      html,
+      body {
+        margin: 0;
+        background: transparent;
+      }
+    </style>
+    <script>
+      // Apply the persisted theme before React mounts to avoid a flash.
+      (function () {
+        try {
+          // One-time migration from the previous product name. New keys win;
+          // legacy keys are removed after their values are copied.
+          var legacyKeys = ["theme", "motion", "sidebar", "workspace", "locale", "recentProjects"];
+          var legacyPrefixes = ["storyfold"];
+          for (var p = 0; p < legacyPrefixes.length; p += 1) {
+            for (var i = 0; i < legacyKeys.length; i += 1) {
+              var oldKey = legacyPrefixes[p] + "." + legacyKeys[i];
+              var newKey = "novelroot." + legacyKeys[i];
+              var legacyValue = localStorage.getItem(oldKey);
+              if (legacyValue !== null && localStorage.getItem(newKey) === null) {
+                localStorage.setItem(newKey, legacyValue);
+              }
+              localStorage.removeItem(oldKey);
+            }
+          }
+          var previousKeys = [];
+          for (var k = 0; k < localStorage.length; k += 1) {
+            var candidateKey = localStorage.key(k);
+            if (candidateKey && candidateKey.indexOf("novelmark.") === 0) {
+              previousKeys.push(candidateKey);
+            }
+          }
+          for (var m = 0; m < previousKeys.length; m += 1) {
+            var previousKey = previousKeys[m];
+            var currentKey = "novelroot." + previousKey.slice("novelmark.".length);
+            var previousValue = localStorage.getItem(previousKey);
+            if (previousValue !== null && localStorage.getItem(currentKey) === null) {
+              localStorage.setItem(currentKey, previousValue);
+            }
+            localStorage.removeItem(previousKey);
+          }
+          var choice = localStorage.getItem("novelroot.theme") || "system";
+          var resolved =
+            choice === "system"
+              ? window.matchMedia("(prefers-color-scheme: dark)").matches
+                ? "carbon"
+                : "oxido"
+              : choice;
+          var backgrounds = {
+            slate: "#0b0d10",
+            paper: "#fbfaf7",
+            forest: "#0b1410",
+            sand: "#f6f1e7",
+            tinta: "#171311",
+            terracota: "#f7f1e8",
+            medianoche: "#0d1424",
+            oro: "#f3f0e8",
+            cobalto: "#0b1220",
+            papel: "#f5f7fb",
+            carbon: "#121212",
+            oxido: "#f5f3ef",
+            ink: "#000000",
+            github: "#0d1117",
+            lamplight: "#160f08",
+            ocean: "#071a24",
+          };
+          var lightThemes = ["paper", "sand", "terracota", "oro", "papel", "oxido"];
+          document.documentElement.dataset.theme = resolved;
+          document.documentElement.dataset.themeChoice = choice;
+          document.documentElement.style.backgroundColor =
+            backgrounds[resolved] || "#121212";
+          document.documentElement.style.colorScheme =
+            lightThemes.indexOf(resolved) >= 0 ? "light" : "dark";
+          // Motion is an explicit choice, on by default. The OS reduced-motion
+          // preference is deliberately not the only switch: the author can
+          // turn animations off from the theme menu at any time.
+          document.documentElement.dataset.motion =
+            localStorage.getItem("novelroot.motion") === "off" ? "off" : "on";
+        } catch (error) {
+          /* first run: the provider will set it */
+        }
+      })();
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
