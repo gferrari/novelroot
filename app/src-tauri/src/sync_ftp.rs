@@ -218,9 +218,17 @@ pub fn sync_secret_set(key: String, value: String) -> Result<(), String> {
 }
 
 #[tauri::command]
-pub fn sync_secret_has(key: String) -> Result<bool, String> {
+pub fn sync_secret_has(key: String, host: Option<String>) -> Result<bool, String> {
     let entry = keyring::Entry::new(SERVICE, &key).map_err(|error| format!("Llavero: {error}"))?;
-    Ok(entry.get_password().is_ok())
+    if entry.get_password().is_ok() {
+        return Ok(true);
+    }
+    if let Some(host) = host {
+        if read_netrc_password(&host)?.is_some() {
+            return Ok(true);
+        }
+    }
+    Ok(false)
 }
 
 #[tauri::command]
@@ -285,11 +293,18 @@ pub fn sync_secret_import_netrc(key: String, host: String) -> Result<bool, Strin
 }
 
 fn password_for(config: &FtpRemoteConfig) -> Result<String, String> {
-    let entry = keyring::Entry::new(SERVICE, &config.secret_ref)
-        .map_err(|error| format!("Llavero: {error}"))?;
-    entry.get_password().map_err(|error| {
-        format!("No hay contraseña guardada para {}: {error}", config.secret_ref)
-    })
+    if let Ok(entry) = keyring::Entry::new(SERVICE, &config.secret_ref) {
+        if let Ok(password) = entry.get_password() {
+            return Ok(password);
+        }
+    }
+    if let Some(password) = read_netrc_password(&config.host)? {
+        return Ok(password);
+    }
+    Err(format!(
+        "No hay contraseña guardada para {} y tampoco encontré el host {} en el netrc.",
+        config.secret_ref, config.host
+    ))
 }
 
 enum Inner {

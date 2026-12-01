@@ -51,7 +51,7 @@ export function SyncWidget({ workspace }: PluginWidgetProps) {
     void loadSyncConfig(workspace)
       .then(async (next) => {
         setConfig(next);
-        setHasSecret(await secretHas(next.remote.secretRef).catch(() => false));
+        setHasSecret(await secretHas(next.remote.secretRef, next.remote.host).catch(() => false));
       })
       .catch((reason: unknown) => setError(reason instanceof Error ? reason.message : String(reason)));
   }, [open, workspace]);
@@ -89,8 +89,12 @@ export function SyncWidget({ workspace }: PluginWidgetProps) {
         },
       });
       if (password.trim()) {
-        await secretSet(next.remote.secretRef, password);
-        if (!(await secretHas(next.remote.secretRef))) {
+        try {
+          await secretSet(next.remote.secretRef, password);
+        } catch {
+          // The netrc fallback can still provide the password.
+        }
+        if (!(await secretHas(next.remote.secretRef, next.remote.host))) {
           throw new Error(t.plugins.sync.passwordNotStored);
         }
         setPassword("");
@@ -416,6 +420,8 @@ export function SyncWidget({ workspace }: PluginWidgetProps) {
     </>
   );
 }
+
+
 
 
 

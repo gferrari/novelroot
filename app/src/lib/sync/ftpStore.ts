@@ -46,8 +46,8 @@ export async function secretSet(key: string, value: string): Promise<void> {
   await invokeCommand<void>("sync_secret_set", { key, value });
 }
 
-export async function secretHas(key: string): Promise<boolean> {
-  return invokeCommand<boolean>("sync_secret_has", { key });
+export async function secretHas(key: string, host?: string): Promise<boolean> {
+  return invokeCommand<boolean>("sync_secret_has", { key, host: host ?? null });
 }
 
 export async function secretDelete(key: string): Promise<void> {
@@ -124,4 +124,5 @@ export class DesktopFtpStore implements RemoteStore {
     );
   }
 }
+
 
