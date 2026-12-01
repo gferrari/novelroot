@@ -675,3 +675,14 @@ html[data-motion="off"] .quick-capture-widget {
     grid-column: auto;
   }
 }
+
+.sync-auto-folder {
+  padding: 10px 12px;
+  color: var(--text-muted);
+  background: var(--bg-elevated);
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--radius-sm);
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  overflow-wrap: anywhere;
+}

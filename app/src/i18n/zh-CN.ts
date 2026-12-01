@@ -285,7 +285,7 @@ export const zhCN: Dictionary = {
       port: "端口",
       user: "用户名",
       password: "密码",
-      root: "远程文件夹",
+      root: "项目文件夹",
       secure: "安全",
       ftp: "普通 FTP",
       explicit: "显式 FTPS",
@@ -303,7 +303,7 @@ export const zhCN: Dictionary = {
       netrcOk: "已从 netrc 导入密码。",
       netrcNotFound: "在 netrc 中找不到密码。",
       forget: "忘记",
-      required: "请填写服务器、用户名、密码和文件夹。",
+      required: "请填写服务器、用户名和密码。",
       probeOk: "连接正常。",
       probeFail: "连接有问题。",
       done: "同步完成。",
@@ -313,6 +313,7 @@ export const zhCN: Dictionary = {
       operations: "操作",
       noOperations: "没有变化。",
       close: "关闭",
+      folderAuto: "应用会自动创建并管理此文件夹。",
     },
 
   },
@@ -939,3 +940,4 @@ export const zhCN: Dictionary = {
     configErrorBody: "请修正 novelroot.json 后重新加载。配置失败时不会使用默认结构。",
   },
 };
+

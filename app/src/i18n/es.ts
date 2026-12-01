@@ -297,7 +297,7 @@ export const es = {
       port: "Puerto",
       user: "Usuario",
       password: "Contraseña",
-      root: "Carpeta remota",
+      root: "Carpeta del proyecto",
       secure: "Seguridad",
       ftp: "FTP simple",
       explicit: "FTPS explícito",
@@ -315,7 +315,7 @@ export const es = {
       netrcOk: "Contraseña importada desde netrc.",
       netrcNotFound: "No encontré la clave en el netrc. Revisá el archivo netrc de tu carpeta de usuario.",
       forget: "Olvidar",
-      required: "Completá servidor, usuario, contraseña y carpeta.",
+      required: "Completá servidor, usuario y contraseña.",
       probeOk: "Conexión correcta.",
       probeFail: "La conexión tiene problemas.",
       done: "Sincronización completa.",
@@ -326,6 +326,7 @@ export const es = {
       operations: "Operaciones",
       noOperations: "No había cambios.",
       close: "Cerrar",
+      folderAuto: "La app crea y administra esta carpeta sola.",
     },
   },
   themes: {
@@ -983,3 +984,4 @@ type DictionaryValue<T> = T extends (...args: infer Args) => infer Result
 
 /** Runtime-safe dictionary type: exact keys, widened values and typed formatters. */
 export type Dictionary = DictionaryValue<typeof es>;
+

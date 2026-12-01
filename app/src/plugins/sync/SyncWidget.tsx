@@ -28,11 +28,14 @@ import {
 } from "../../lib/sync";
 import type { SyncProgress } from "../../lib/sync/engine";
 import type { SyncReport } from "../../lib/sync/types";
+import { loadWorkspaceName } from "../../lib/workspaceInfo";
+import { slugify } from "../../../../core/src/document.ts";
 
 export function SyncWidget({ workspace }: PluginWidgetProps) {
   const { t } = useI18n();
   const [open, setOpen] = useState(false);
   const [config, setConfig] = useState<SyncConfigFile | null>(null);
+  const [projectName, setProjectName] = useState("");
   const [password, setPassword] = useState("");
   const [hasSecret, setHasSecret] = useState(false);
   const [busy, setBusy] = useState<"none" | "saving" | "testing" | "syncing" | "dry">("none");
@@ -48,6 +51,7 @@ export function SyncWidget({ workspace }: PluginWidgetProps) {
     setMessage(null);
     setReport(null);
     setChecks(null);
+    void loadWorkspaceName(workspace).then(setProjectName);
     void loadSyncConfig(workspace)
       .then(async (next) => {
         setConfig(next);
@@ -56,7 +60,10 @@ export function SyncWidget({ workspace }: PluginWidgetProps) {
       .catch((reason: unknown) => setError(reason instanceof Error ? reason.message : String(reason)));
   }, [open, workspace]);
 
-  const configured = Boolean(config?.remote.host.trim() && config?.remote.root.trim());
+  const automaticRoot =
+    config?.remote.root?.trim() ||
+    `/_novelroot/${slugify(projectName || workspace.split(/[\\/]/).pop() || "proyecto")}`;
+  const configured = Boolean(config?.remote.host.trim());
   const conflicts = report?.conflicts.length ?? 0;
 
   function updateRemote(patch: Partial<SyncConfigFile["remote"]>) {
@@ -85,7 +92,7 @@ export function SyncWidget({ workspace }: PluginWidgetProps) {
           ...remote,
           host: remote.host.trim(),
           user: remote.user.trim(),
-          root: remote.root.trim(),
+          root: remote.root.trim() || automaticRoot,
         },
       });
       if (password.trim()) {
@@ -315,18 +322,11 @@ export function SyncWidget({ workspace }: PluginWidgetProps) {
                           </div>
                           <small>{hasSecret ? t.plugins.sync.passwordSaved : t.plugins.sync.passwordMissing}</small>
                         </label>
-                        <label className="sync-field sync-field--wide">
+                        <div className="sync-field sync-field--wide">
                           <span>{t.plugins.sync.root}</span>
-                          <input
-                            className="input"
-                            value={config.remote.root}
-                            placeholder="/_novelroot/the-midnight-relay"
-                            autoCapitalize="none"
-                            autoCorrect="off"
-                            onChange={(event) => updateRemote({ root: event.target.value })}
-                          />
-                          <small>{config.workspaceId}</small>
-                        </label>
+                          <div className="sync-auto-folder">{automaticRoot}</div>
+                          <small>{t.plugins.sync.folderAuto}</small>
+                        </div>
                       </div>
 
                       <div className="sync-actions">

@@ -292,7 +292,7 @@ export const en: Dictionary = {
       port: "Port",
       user: "User",
       password: "Password",
-      root: "Remote folder",
+      root: "Project folder",
       secure: "Security",
       ftp: "Plain FTP",
       explicit: "Explicit FTPS",
@@ -310,7 +310,7 @@ export const en: Dictionary = {
       netrcOk: "Password imported from netrc.",
       netrcNotFound: "I could not find the password in netrc.",
       forget: "Forget",
-      required: "Fill in server, user, password and folder.",
+      required: "Fill in server, user and password.",
       probeOk: "Connection looks good.",
       probeFail: "The connection has problems.",
       done: "Sync complete.",
@@ -321,6 +321,7 @@ export const en: Dictionary = {
       operations: "Operations",
       noOperations: "No changes.",
       close: "Close",
+      folderAuto: "The app creates and manages this folder.",
     },
   },
   themes: {
@@ -956,3 +957,4 @@ export const en: Dictionary = {
     configErrorBody: "Fix novelroot.json and reload. Default schemas will not be used while it fails.",
   },
 };
+
