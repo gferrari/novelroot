@@ -349,3 +349,329 @@ html[data-motion="off"] .quick-capture-widget {
     margin-bottom: 8px;
   }
 }
+
+/* ---------- Sync plugin ---------- */
+
+.sync-widget {
+  display: inline-flex;
+  gap: 5px;
+  align-items: center;
+  height: 28px;
+  padding: 0 9px;
+  color: var(--text-muted);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  font: inherit;
+  font-size: calc(10.5px * var(--font-scale));
+  font-weight: 600;
+  cursor: pointer;
+  transition: color var(--dur) var(--ease), background var(--dur) var(--ease);
+}
+
+.sync-widget:hover {
+  color: var(--text);
+  background: var(--surface-hover);
+}
+
+.sync-widget--conflict {
+  color: var(--danger);
+  border-color: color-mix(in srgb, var(--danger) 35%, var(--border));
+}
+
+.sync-widget > i {
+  display: inline-grid;
+  place-items: center;
+  min-width: 15px;
+  height: 15px;
+  padding: 0 3px;
+  color: var(--accent-contrast);
+  background: var(--danger);
+  border-radius: 999px;
+  font-style: normal;
+  font-family: var(--font-mono);
+  font-size: 8.5px;
+}
+
+.sync-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 9000;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: rgba(0, 0, 0, 0.55);
+  backdrop-filter: blur(3px);
+  animation: backdrop-in 140ms ease both;
+}
+
+.sync-modal__box {
+  width: min(680px, 100%);
+  max-height: min(760px, 88vh);
+  overflow: auto;
+  padding: 18px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow);
+  animation: modal-in 180ms var(--ease-out) both;
+}
+
+.sync-modal__head {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  justify-content: space-between;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--border);
+}
+
+.sync-modal__head h2 {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 650;
+  letter-spacing: -0.015em;
+}
+
+.sync-modal__head p {
+  margin: 3px 0 0;
+  color: var(--text-muted);
+  font-size: 11.5px;
+  line-height: 1.5;
+}
+
+.sync-modal__body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding-top: 14px;
+}
+
+.sync-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 7px;
+  color: var(--text-muted);
+  font-size: 11px;
+}
+
+.sync-status strong {
+  color: var(--text);
+}
+
+.sync-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.sync-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.sync-field--wide {
+  grid-column: 1 / -1;
+}
+
+.sync-field > span {
+  color: var(--text-muted);
+  font-size: 10px;
+  font-weight: 650;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.sync-field small {
+  color: var(--text-faint);
+  font-family: var(--font-mono);
+  font-size: 9px;
+  overflow-wrap: anywhere;
+}
+
+.sync-password {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.sync-password > svg {
+  position: absolute;
+  left: 10px;
+  color: var(--text-faint);
+}
+
+.sync-password .input {
+  padding-left: 30px;
+}
+
+.sync-link {
+  flex: 0 0 auto;
+  padding: 3px 5px;
+  color: var(--text-faint);
+  background: transparent;
+  border: 0;
+  font: inherit;
+  font-size: 9.5px;
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.sync-link:hover {
+  color: var(--text);
+}
+
+.sync-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  padding-top: 2px;
+}
+
+.sync-actions .btn {
+  height: 32px;
+  padding: 0 12px;
+  font-size: 11px;
+}
+
+.sync-progress {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.sync-progress > div {
+  height: 3px;
+  overflow: hidden;
+  background: var(--border);
+  border-radius: 999px;
+}
+
+.sync-progress > div::after {
+  content: "";
+  display: block;
+  width: 38%;
+  height: 100%;
+  background: var(--accent);
+  border-radius: inherit;
+  animation: sync-slide 1.1s ease-in-out infinite;
+}
+
+@keyframes sync-slide {
+  from { transform: translateX(-100%); }
+  to { transform: translateX(300%); }
+}
+
+.sync-progress small {
+  color: var(--text-faint);
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+}
+
+.sync-note {
+  display: flex;
+  gap: 6px;
+  align-items: flex-start;
+  margin: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  font-size: 11px;
+  line-height: 1.45;
+}
+
+.sync-note--ok {
+  color: var(--text-muted);
+  background: var(--surface);
+}
+
+.sync-note--warn {
+  color: var(--warning);
+  background: color-mix(in srgb, var(--warning) 9%, transparent);
+  border-color: color-mix(in srgb, var(--warning) 30%, transparent);
+}
+
+.sync-note--error {
+  color: var(--danger);
+  background: color-mix(in srgb, var(--danger) 9%, transparent);
+  border-color: color-mix(in srgb, var(--danger) 30%, transparent);
+}
+
+.sync-checks,
+.sync-report {
+  padding: 10px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+
+.sync-check {
+  display: grid;
+  grid-template-columns: 90px minmax(0, 1fr) 20px;
+  gap: 8px;
+  align-items: center;
+  padding: 4px 0;
+  border-bottom: 1px solid var(--border);
+  font-size: 10px;
+}
+
+.sync-check:last-child {
+  border-bottom: 0;
+}
+
+.sync-check .ok { color: var(--success); }
+.sync-check .fail { color: var(--danger); }
+
+.sync-report__head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: baseline;
+  justify-content: space-between;
+  margin-bottom: 6px;
+  font-size: 11px;
+}
+
+.sync-ops {
+  display: flex;
+  max-height: 190px;
+  flex-direction: column;
+  overflow: auto;
+  margin-top: 6px;
+}
+
+.sync-op {
+  display: grid;
+  grid-template-columns: 90px minmax(0, 1fr);
+  gap: 8px;
+  padding: 3px 0;
+  border-bottom: 1px solid var(--border);
+  font-size: 9.5px;
+}
+
+.sync-op:last-child {
+  border-bottom: 0;
+}
+
+.sync-op > span:last-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (max-width: 760px) {
+  .sync-modal {
+    padding: 10px;
+  }
+  .sync-grid {
+    grid-template-columns: 1fr;
+  }
+  .sync-field--wide {
+    grid-column: auto;
+  }
+}

@@ -11,6 +11,8 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::{SystemTime, UNIX_EPOCH};
 
+mod sync_ftp;
+
 #[derive(Serialize)]
 struct ErrorDetails {
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -2395,8 +2397,24 @@ pub fn run() {
             archive_media_asset,
             inspect_mcp,
             copy_to_clipboard,
-            default_workspace
+            default_workspace,
+            sync_ftp::sync_config_load,
+            sync_ftp::sync_config_save,
+            sync_ftp::sync_secret_set,
+            sync_ftp::sync_secret_has,
+            sync_ftp::sync_secret_delete,
+            sync_ftp::sync_ftp_open,
+            sync_ftp::sync_ftp_close,
+            sync_ftp::sync_ftp_probe,
+            sync_ftp::sync_ftp_stat,
+            sync_ftp::sync_ftp_read,
+            sync_ftp::sync_ftp_write,
+            sync_ftp::sync_ftp_remove,
+            sync_ftp::sync_ftp_rename,
+            sync_ftp::sync_ftp_mkdir,
+            sync_ftp::sync_ftp_list
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
 }
+

@@ -58,6 +58,13 @@ export function localizePlugin(plugin: PluginDefinition, t: Dictionary): PluginD
       settings: plugin.settings?.map((field) => pomodoroField(field, t)),
     };
   }
+  if (plugin.id === "sync") {
+    return {
+      ...plugin,
+      name: t.plugins.sync.name,
+      description: t.plugins.sync.description,
+    };
+  }
   if (plugin.id === "quickCapture") {
     return {
       ...plugin,
@@ -67,3 +74,4 @@ export function localizePlugin(plugin: PluginDefinition, t: Dictionary): PluginD
   }
   return plugin;
 }
+

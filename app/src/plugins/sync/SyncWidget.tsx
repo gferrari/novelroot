@@ -1,0 +1,395 @@
+import {
+  AlertTriangle,
+  Check,
+  Cloud,
+  CloudOff,
+  KeyRound,
+  Loader2,
+  RefreshCw,
+  Save,
+  Server,
+  X,
+} from "lucide-react";
+import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
+import { useI18n } from "../../i18n/useI18n";
+import type { PluginWidgetProps } from "../types";
+import {
+  loadSyncConfig,
+  probeDesktopSync,
+  runDesktopSync,
+  secretHas,
+  secretSet,
+  secretDelete,
+  saveSyncConfig,
+  type ProbeCheck,
+  type SyncConfigFile,
+} from "../../lib/sync";
+import type { SyncProgress } from "../../lib/sync/engine";
+import type { SyncReport } from "../../lib/sync/types";
+
+export function SyncWidget({ workspace }: PluginWidgetProps) {
+  const { t } = useI18n();
+  const [open, setOpen] = useState(false);
+  const [config, setConfig] = useState<SyncConfigFile | null>(null);
+  const [password, setPassword] = useState("");
+  const [hasSecret, setHasSecret] = useState(false);
+  const [busy, setBusy] = useState<"none" | "saving" | "testing" | "syncing" | "dry">("none");
+  const [progress, setProgress] = useState("");
+  const [checks, setChecks] = useState<ProbeCheck[] | null>(null);
+  const [report, setReport] = useState<SyncReport | null>(null);
+  const [message, setMessage] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    setError(null);
+    setMessage(null);
+    setReport(null);
+    setChecks(null);
+    void loadSyncConfig(workspace)
+      .then(async (next) => {
+        setConfig(next);
+        setHasSecret(await secretHas(next.remote.secretRef).catch(() => false));
+      })
+      .catch((reason: unknown) => setError(reason instanceof Error ? reason.message : String(reason)));
+  }, [open, workspace]);
+
+  const configured = Boolean(config?.remote.host.trim() && config?.remote.root.trim());
+  const conflicts = report?.conflicts.length ?? 0;
+
+  function updateRemote(patch: Partial<SyncConfigFile["remote"]>) {
+    setConfig((current) =>
+      current ? { ...current, remote: { ...current.remote, ...patch } } : current,
+    );
+  }
+
+  async function persist(): Promise<SyncConfigFile | null> {
+    if (!config) return null;
+    const remote = config.remote;
+    if (!remote.host.trim() || !remote.user.trim() || !remote.root.trim()) {
+      setError(t.plugins.sync.required);
+      return null;
+    }
+    if (!hasSecret && !password.trim()) {
+      setError(t.plugins.sync.passwordMissing);
+      return null;
+    }
+    setBusy("saving");
+    setError(null);
+    try {
+      let next = await saveSyncConfig(workspace, {
+        ...config,
+        remote: {
+          ...remote,
+          host: remote.host.trim(),
+          user: remote.user.trim(),
+          root: remote.root.trim(),
+        },
+      });
+      if (password.trim()) {
+        await secretSet(next.remote.secretRef, password);
+        setPassword("");
+        setHasSecret(true);
+      }
+      setConfig(next);
+      setMessage(t.plugins.sync.saved);
+      return next;
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : String(reason));
+      return null;
+    } finally {
+      setBusy("none");
+    }
+  }
+
+  async function test() {
+    const next = await persist();
+    if (!next) return;
+    setBusy("testing");
+    setChecks(null);
+    try {
+      const result = await probeDesktopSync(next);
+      setChecks(result);
+      setMessage(result.every((check) => check.ok) ? t.plugins.sync.probeOk : t.plugins.sync.probeFail);
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : String(reason));
+    } finally {
+      setBusy("none");
+    }
+  }
+
+  async function sync(dryRun: boolean) {
+    const next = await persist();
+    if (!next) return;
+    setBusy(dryRun ? "dry" : "syncing");
+    setReport(null);
+    setError(null);
+    setProgress(t.plugins.sync.progress);
+    try {
+      const result = await runDesktopSync(
+        workspace,
+        (event: SyncProgress) => {
+          if ("path" in event) setProgress(`${event.phase}: ${event.path}`);
+          else setProgress(event.message);
+        },
+        dryRun,
+      );
+      setConfig(result.config);
+      setReport(result.report);
+      setMessage(
+        result.report.ok
+          ? result.report.operations.length === 0
+            ? t.plugins.sync.noOperations
+            : t.plugins.sync.done
+          : t.plugins.sync.doneWithErrors,
+      );
+      if (!result.report.ok) setError(result.report.errors.join("\n"));
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : String(reason));
+    } finally {
+      setBusy("none");
+      setProgress("");
+    }
+  }
+
+  async function forgetPassword() {
+    if (!config) return;
+    await secretDelete(config.remote.secretRef);
+    setHasSecret(false);
+    setPassword("");
+    setMessage(t.plugins.sync.passwordDeleted);
+  }
+
+  const title = configured ? (conflicts > 0 ? t.plugins.sync.conflict : t.plugins.sync.ready) : t.plugins.sync.notConfigured;
+
+  return (
+    <>
+      <button
+        type="button"
+        className={`sync-widget${conflicts > 0 ? " sync-widget--conflict" : ""}`}
+        title={title}
+        aria-label={t.plugins.sync.name}
+        onClick={() => setOpen(true)}
+      >
+        {conflicts > 0 ? <CloudOff size={15} /> : <Cloud size={15} />}
+        <span>Sync</span>
+        {conflicts > 0 ? <i>{conflicts}</i> : null}
+      </button>
+
+      {open
+        ? createPortal(
+            <div className="sync-modal" role="dialog" aria-modal="true">
+              <div className="sync-modal__box">
+                <div className="sync-modal__head">
+                  <div>
+                    <h2>{t.plugins.sync.name}</h2>
+                    <p>{t.plugins.sync.description}</p>
+                  </div>
+                  <button
+                    type="button"
+                    className="icon-btn"
+                    onClick={() => setOpen(false)}
+                    aria-label={t.plugins.sync.close}
+                  >
+                    <X size={18} />
+                  </button>
+                </div>
+
+                <div className="sync-modal__body">
+                  <div className="sync-status">
+                    <span className={`statusbar__dot statusbar__dot--${configured ? "ok" : "dirty"}`} />
+                    <strong>{configured ? t.plugins.sync.connected : t.plugins.sync.notConfigured}</strong>
+                    <span>
+                      {t.plugins.sync.last}:{" "}
+                      {config?.lastSyncAt
+                        ? new Intl.DateTimeFormat(undefined, {
+                            dateStyle: "medium",
+                            timeStyle: "short",
+                          }).format(new Date(config.lastSyncAt))
+                        : t.plugins.sync.never}
+                    </span>
+                  </div>
+
+                  {!config ? (
+                    <p className="muted">…</p>
+                  ) : (
+                    <>
+                      <div className="sync-grid">
+                        <label className="sync-field sync-field--wide">
+                          <span>{t.plugins.sync.host}</span>
+                          <input
+                            className="input"
+                            value={config.remote.host}
+                            placeholder="ftp.example.com"
+                            autoCapitalize="none"
+                            autoCorrect="off"
+                            onChange={(event) => updateRemote({ host: event.target.value })}
+                          />
+                        </label>
+                        <label className="sync-field">
+                          <span>{t.plugins.sync.port}</span>
+                          <input
+                            className="input"
+                            value={config.remote.port}
+                            inputMode="numeric"
+                            onChange={(event) =>
+                              updateRemote({
+                                port: Number(event.target.value.replace(/\D/g, "")) || 21,
+                              })
+                            }
+                          />
+                        </label>
+                        <label className="sync-field">
+                          <span>{t.plugins.sync.secure}</span>
+                          <select
+                            className="input"
+                            value={config.remote.secure}
+                            onChange={(event) =>
+                              updateRemote({
+                                secure: event.target.value as SyncConfigFile["remote"]["secure"],
+                              })
+                            }
+                          >
+                            <option value="none">{t.plugins.sync.ftp}</option>
+                            <option value="explicit">{t.plugins.sync.explicit}</option>
+                            <option value="implicit">{t.plugins.sync.implicit}</option>
+                          </select>
+                        </label>
+                        <label className="sync-field sync-field--wide">
+                          <span>{t.plugins.sync.user}</span>
+                          <input
+                            className="input"
+                            value={config.remote.user}
+                            autoCapitalize="none"
+                            autoCorrect="off"
+                            onChange={(event) => updateRemote({ user: event.target.value })}
+                          />
+                        </label>
+                        <label className="sync-field sync-field--wide">
+                          <span>{t.plugins.sync.password}</span>
+                          <div className="sync-password">
+                            <KeyRound size={14} />
+                            <input
+                              className="input"
+                              type="password"
+                              value={password}
+                              placeholder={hasSecret ? "••••••••" : ""}
+                              autoCapitalize="none"
+                              autoCorrect="off"
+                              onChange={(event) => setPassword(event.target.value)}
+                            />
+                            {hasSecret ? (
+                              <button type="button" className="sync-link" onClick={() => void forgetPassword()}>
+                                {t.plugins.sync.forget}
+                              </button>
+                            ) : null}
+                          </div>
+                          <small>{hasSecret ? t.plugins.sync.passwordSaved : t.plugins.sync.passwordMissing}</small>
+                        </label>
+                        <label className="sync-field sync-field--wide">
+                          <span>{t.plugins.sync.root}</span>
+                          <input
+                            className="input"
+                            value={config.remote.root}
+                            placeholder="/_novelroot/the-midnight-relay"
+                            autoCapitalize="none"
+                            autoCorrect="off"
+                            onChange={(event) => updateRemote({ root: event.target.value })}
+                          />
+                          <small>{config.workspaceId}</small>
+                        </label>
+                      </div>
+
+                      <div className="sync-actions">
+                        <button type="button" className="btn" onClick={() => void persist()} disabled={busy !== "none"}>
+                          <Save size={14} />
+                          {t.plugins.sync.save}
+                        </button>
+                        <button type="button" className="btn" onClick={() => void test()} disabled={busy !== "none"}>
+                          {busy === "testing" ? <Loader2 size={14} className="spin" /> : <Server size={14} />}
+                          {t.plugins.sync.test}
+                        </button>
+                        <button
+                          type="button"
+                          className="btn btn--primary"
+                          onClick={() => void sync(false)}
+                          disabled={busy !== "none"}
+                        >
+                          {busy === "syncing" ? <Loader2 size={14} className="spin" /> : <RefreshCw size={14} />}
+                          {t.plugins.sync.now}
+                        </button>
+                        <button type="button" className="btn" onClick={() => void sync(true)} disabled={busy !== "none"}>
+                          {busy === "dry" ? <Loader2 size={14} className="spin" /> : null}
+                          {t.plugins.sync.dry}
+                        </button>
+                      </div>
+
+                      {busy === "syncing" || busy === "dry" ? (
+                        <div className="sync-progress">
+                          <div />
+                          <small>{progress}</small>
+                        </div>
+                      ) : null}
+                    </>
+                  )}
+
+                  {message ? <p className="sync-note sync-note--ok">{message}</p> : null}
+                  {error ? (
+                    <p className="sync-note sync-note--error" style={{ whiteSpace: "pre-wrap" }}>
+                      {error}
+                    </p>
+                  ) : null}
+
+                  {checks ? (
+                    <div className="sync-checks">
+                      {checks.map((check) => (
+                        <div key={check.name} className="sync-check">
+                          <span className="mono">{check.name}</span>
+                          <span className="muted">{check.detail}</span>
+                          <span className={check.ok ? "ok" : "fail"}>
+                            {check.ok ? <Check size={13} /> : <X size={13} />}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  ) : null}
+
+                  {report ? (
+                    <div className="sync-report">
+                      <div className="sync-report__head">
+                        <strong>{report.ok ? t.plugins.sync.done : t.plugins.sync.doneWithErrors}</strong>
+                        <span className="muted">
+                          {t.plugins.sync.operations}: {report.operations.length} · rev {report.manifestRev}
+                        </span>
+                      </div>
+                      {conflicts > 0 ? (
+                        <p className="sync-note sync-note--warn">
+                          <AlertTriangle size={14} />
+                          {t.plugins.sync.conflictHint}
+                        </p>
+                      ) : null}
+                      {report.operations.length > 0 ? (
+                        <div className="sync-ops">
+                          {report.operations.slice(0, 160).map((operation, index) => (
+                            <div key={`${operation.path}-${index}`} className="sync-op">
+                              <span className="mono">{operation.action}</span>
+                              <span>{operation.path}</span>
+                            </div>
+                          ))}
+                        </div>
+                      ) : (
+                        <p className="muted">{t.plugins.sync.noOperations}</p>
+                      )}
+                    </div>
+                  ) : null}
+                </div>
+              </div>
+            </div>,
+            document.body,
+          )
+        : null}
+    </>
+  );
+}
+

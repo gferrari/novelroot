@@ -34,11 +34,12 @@ describe("plugin preferences", () => {
     const stored = storage.values.get(PLUGIN_STORAGE_KEY);
     expect(stored).toBeTruthy();
     expect(JSON.parse(stored ?? "")).toEqual({
-      enabled: { clock: false, pomodoro: true, quickCapture: true },
+      enabled: { clock: false, pomodoro: true, quickCapture: true, sync: true },
       settings: {
         clock: { format: "24", seconds: false, date: false },
         pomodoro: { focusMinutes: "25", shortBreakMinutes: "5", longBreakMinutes: "15" },
         quickCapture: {},
+        sync: {},
       },
     });
     expect(readPluginState(storage, PLUGINS).enabled.clock).toBe(false);
@@ -115,3 +116,4 @@ describe("plugin preferences", () => {
     expect(() => writePluginState(storage, defaults)).not.toThrow();
   });
 });
+

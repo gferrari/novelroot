@@ -1,0 +1,381 @@
+import { sha256Hex } from "./hash.ts";
+import { MANIFEST_PATH, SYNC_META_DIR, isSyncablePath, normalizeRelativePath, sortPaths } from "./paths.ts";
+import { planActions, decide, type PlanItem } from "./planner.ts";
+import {
+  ManifestError,
+  createEmptyManifest,
+  manifestFile,
+  manifestSha256,
+  parseManifest,
+  serializeManifest,
+} from "./manifest.ts";
+import type {
+  LocalFile,
+  LocalStore,
+  RemoteFile,
+  RemoteStore,
+  SyncManifest,
+  SyncReport,
+  SyncState,
+} from "./types.ts";
+
+export type SyncProgress =
+  | { phase: "scan"; message: string }
+  | { phase: "download"; path: string }
+  | { phase: "upload"; path: string }
+  | { phase: "delete"; path: string }
+  | { phase: "conflict"; path: string }
+  | { phase: "manifest"; message: string };
+
+export type SyncOptions = {
+  local: LocalStore;
+  remote: RemoteStore;
+  state: SyncState;
+  manifest: SyncManifest | null;
+  workspaceName: string;
+  deviceId: string;
+  /** Compares remote SIZE against the manifest before planning. */
+  verifyRemoteSizes?: boolean;
+  dryRun?: boolean;
+  now?: () => Date;
+  onProgress?: (progress: SyncProgress) => void;
+};
+
+export type SyncResult = {
+  report: SyncReport;
+  state: SyncState;
+  manifest: SyncManifest;
+};
+
+function isMetaPath(path: string): boolean {
+  const normalized = normalizeRelativePath(path);
+  return normalized === SYNC_META_DIR || normalized.startsWith(`${SYNC_META_DIR}/`);
+}
+
+async function collectRemoteIndex(remote: RemoteStore): Promise<Map<string, RemoteFile>> {
+  const found = new Map<string, RemoteFile>();
+  const queue = [""];
+  while (queue.length > 0) {
+    const directory = queue.shift()!;
+    let entries: RemoteFile[];
+    try {
+      entries = await remote.list(directory);
+    } catch {
+      if (directory === "") throw new Error("No se pudo listar la carpeta remota.");
+      continue;
+    }
+    for (const entry of entries) {
+      if (isMetaPath(entry.path)) continue;
+      if (entry.path.endsWith("/")) {
+        queue.push(entry.path.replace(/\/+$/, ""));
+      } else if (isSyncablePath(entry.path)) {
+        found.set(normalizeRelativePath(entry.path), entry);
+      }
+    }
+  }
+  return found;
+}
+
+async function reconstructManifest(options: SyncOptions): Promise<SyncManifest> {
+  const manifest = createEmptyManifest(options.state.workspaceId, options.workspaceName);
+  const remoteIndex = await collectRemoteIndex(options.remote);
+  for (const [path, entry] of remoteIndex) {
+    const data = await options.remote.read(path);
+    const sha = await sha256Hex(data);
+    manifest.files[path] = manifestFile(sha, data.length, entry.mtimeMs, options.deviceId);
+  }
+  return manifest;
+}
+
+async function readManifest(
+  options: SyncOptions,
+  report: SyncReport,
+): Promise<SyncManifest> {
+  const remoteEntry = await options.remote.stat(MANIFEST_PATH);
+  if (!remoteEntry) {
+    report.operations.push({
+      path: MANIFEST_PATH,
+      action: "upload",
+      detail: "bootstrap: se reconstruye el índice remoto",
+    });
+    return reconstructManifest(options);
+  }
+  const raw = new TextDecoder().decode(await options.remote.read(MANIFEST_PATH));
+  const manifest = parseManifest(raw);
+  if (manifest.workspaceId !== options.state.workspaceId) {
+    throw new ManifestError(
+      "La carpeta remota pertenece a otro proyecto. Revisá el workspaceId.",
+    );
+  }
+  return manifest;
+}
+
+async function refreshManifestWithRemoteSizes(
+  options: SyncOptions,
+  manifest: SyncManifest,
+): Promise<void> {
+  for (const [path, entry] of Object.entries(manifest.files)) {
+    const stat = await options.remote.stat(path);
+    if (!stat) {
+      delete manifest.files[path];
+      continue;
+    }
+    if (stat.size === entry.size) continue;
+    const data = await options.remote.read(path);
+    const sha = await sha256Hex(data);
+    manifest.files[path] = {
+      ...entry,
+      sha256: sha,
+      size: data.length,
+      mtimeMs: stat.mtimeMs,
+    };
+  }
+  // A file created outside the manifest is invisible until the next bootstrap.
+  // Normal mode only reconciles known paths; that is deliberate (no listing).
+}
+
+function updateBase(
+  state: SyncState,
+  path: string,
+  sha256: string | null,
+  rev: number,
+  now: Date,
+): void {
+  if (sha256 === null) delete state.base[path];
+  else state.base[path] = { sha256, rev, syncedAt: now.toISOString() };
+}
+
+function conflictName(path: string, label: string, now: Date): string {
+  const stamp = now
+    .toISOString()
+    .replace(/[:.]/g, "-")
+    .replace("T", "_")
+    .replace("Z", "");
+  return `${path}.${label}.${stamp}`;
+}
+
+export async function syncProject(options: SyncOptions): Promise<SyncResult> {
+  const now = options.now ?? (() => new Date());
+  const started = now();
+  const report: SyncReport = {
+    ok: true,
+    dryRun: options.dryRun === true,
+    manifestRev: 0,
+    operations: [],
+    conflicts: [],
+    errors: [],
+    startedAt: started.toISOString(),
+    finishedAt: started.toISOString(),
+  };
+
+  options.onProgress?.({ phase: "scan", message: "Leyendo el proyecto local" });
+  const localFiles = (await options.local.scan()).filter((file) => isSyncablePath(file.path));
+  const localIndex = new Map(localFiles.map((file) => [normalizeRelativePath(file.path), file]));
+
+  let manifest = options.manifest ?? (await readManifest(options, report));
+  report.manifestRev = manifest.rev;
+  if (options.verifyRemoteSizes !== false) {
+    await refreshManifestWithRemoteSizes(options, manifest);
+  }
+
+  const remoteIndex = new Map(
+    Object.entries(manifest.files).map(([path, file]) => [path, file.sha256]),
+  );
+  const baseIndex = new Map(Object.entries(options.state.base).map(([path, file]) => [path, file.sha256]));
+
+  const localHashes = new Map<string, string>();
+  for (const [path, file] of localIndex) localHashes.set(path, file.sha256);
+
+  const plan = planActions(localHashes, remoteIndex, baseIndex).filter(
+    (item) => item.action !== "none",
+  );
+  const downloads = plan.filter((item) => item.action === "download");
+  const uploads = plan.filter((item) => item.action === "upload");
+  const conflicts = plan.filter((item) => item.action === "conflict");
+  const deletesLocal = plan.filter((item) => item.action === "deleteLocal");
+  const deletesRemote = plan.filter((item) => item.action === "deleteRemote");
+  const converged = plan.filter((item) => item.action === "converged");
+
+  const state: SyncState = {
+    ...options.state,
+    base: { ...options.state.base },
+    remote: { ...options.state.remote },
+  };
+  const nextManifest: SyncManifest = {
+    ...manifest,
+    files: { ...manifest.files },
+    tombstones: { ...manifest.tombstones },
+  };
+  let remoteMutated = false;
+
+  const fail = (item: PlanItem, error: unknown) => {
+    report.ok = false;
+    report.errors.push(`${item.path}: ${error instanceof Error ? error.message : String(error)}`);
+  };
+
+  const applyDownload = async (item: PlanItem, conflict: boolean) => {
+    const entry = nextManifest.files[item.path];
+    if (!entry) throw new Error("El manifiesto no tiene el archivo remoto.");
+    options.onProgress?.({
+      phase: conflict ? "conflict" : "download",
+      path: item.path,
+    });
+    const data = await options.remote.read(item.path);
+    const actual = await sha256Hex(data);
+    if (actual !== entry.sha256) {
+      throw new Error("El archivo remoto cambió mientras se descargaba.");
+    }
+    if (conflict && options.dryRun !== true) {
+      const localData = await options.local.read(item.path);
+      const path = await options.local.writeConflict(
+        conflictName(item.path, options.deviceId || "mobile", now()),
+        localData,
+        options.deviceId,
+      );
+      report.conflicts.push(path);
+    }
+    if (options.dryRun !== true) {
+      await options.local.write(item.path, data);
+      updateBase(state, item.path, actual, entry.rev, now());
+    }
+    report.operations.push({
+      path: item.path,
+      action: conflict ? "conflict" : "download",
+      detail: conflict ? "se conservó la copia local" : undefined,
+    });
+    remoteMutated = false;
+  };
+
+  const applyUpload = async (item: PlanItem) => {
+    options.onProgress?.({ phase: "upload", path: item.path });
+    const local = localIndex.get(item.path);
+    if (!local) throw new Error("El archivo local desapareció.");
+    const data = await options.local.read(item.path);
+    const actual = await sha256Hex(data);
+    if (actual !== local.sha256) throw new Error("El archivo local cambió mientras se subía.");
+    if (options.dryRun !== true) {
+      const written = await options.remote.write(item.path, data);
+      if (written.size !== data.length) throw new Error("La verificación de tamaño remoto falló.");
+      delete nextManifest.tombstones[item.path];
+      const rev = (nextManifest.files[item.path]?.rev ?? 0) + 1;
+      nextManifest.files[item.path] = manifestFile(
+        actual,
+        data.length,
+        written.mtimeMs,
+        options.deviceId,
+        now(),
+        rev,
+      );
+      updateBase(state, item.path, actual, rev, now());
+      remoteMutated = true;
+    }
+    report.operations.push({ path: item.path, action: "upload" });
+  };
+
+  for (const item of downloads) {
+    try {
+      await applyDownload(item, false);
+    } catch (error) {
+      fail(item, error);
+    }
+  }
+  for (const item of conflicts) {
+    try {
+      await applyDownload(item, true);
+    } catch (error) {
+      fail(item, error);
+    }
+  }
+  for (const item of uploads) {
+    try {
+      await applyUpload(item);
+    } catch (error) {
+      fail(item, error);
+    }
+  }
+  for (const item of deletesLocal) {
+    try {
+      options.onProgress?.({ phase: "delete", path: item.path });
+      if (options.dryRun !== true) {
+        await options.local.remove(item.path);
+        updateBase(state, item.path, null, 0, now());
+      }
+      report.operations.push({ path: item.path, action: "deleteLocal" });
+    } catch (error) {
+      fail(item, error);
+    }
+  }
+  for (const item of deletesRemote) {
+    try {
+      options.onProgress?.({ phase: "delete", path: item.path });
+      if (options.dryRun !== true) {
+        const previous = nextManifest.files[item.path];
+        await options.remote.remove(item.path);
+        delete nextManifest.files[item.path];
+        nextManifest.tombstones[item.path] = {
+          deletedAt: now().toISOString(),
+          deletedBy: options.deviceId,
+          lastSha256: previous?.sha256 ?? item.base ?? "",
+          rev: (previous?.rev ?? 0) + 1,
+        };
+        updateBase(state, item.path, null, 0, now());
+        remoteMutated = true;
+      }
+      report.operations.push({ path: item.path, action: "deleteRemote" });
+    } catch (error) {
+      fail(item, error);
+    }
+  }
+  for (const item of converged) {
+    if (options.dryRun !== true) {
+      updateBase(state, item.path, item.local, nextManifest.files[item.path]?.rev ?? 0, now());
+    }
+  }
+
+  state.lastSyncAt = now().toISOString();
+
+  if (options.dryRun !== true && report.ok) {
+    if (remoteMutated || report.operations.length > 0 || manifest.rev === 0) {
+      const previous = await manifestSha256(manifest);
+      nextManifest.rev = manifest.rev + 1;
+      nextManifest.previous = previous;
+      nextManifest.updatedAt = now().toISOString();
+      nextManifest.updatedBy = options.deviceId;
+      nextManifest.workspaceName = options.workspaceName;
+      options.onProgress?.({ phase: "manifest", message: "Publicando el manifiesto" });
+      try {
+        await options.remote.write(MANIFEST_PATH, new TextEncoder().encode(serializeManifest(nextManifest)));
+      } catch (error) {
+        report.ok = false;
+        report.errors.push(`manifest: ${error instanceof Error ? error.message : String(error)}`);
+      }
+    }
+    if (report.ok) {
+      state.lastManifestRev = nextManifest.rev;
+      state.lastManifestSha256 = await manifestSha256(nextManifest);
+      state.workspaceId = nextManifest.workspaceId;
+    }
+  }
+
+  report.manifestRev = nextManifest.rev;
+  report.finishedAt = now().toISOString();
+  return { report, state, manifest: nextManifest };
+}
+
+/** Utility used by the UI to show pending work without touching the network. */
+export function planFromIndexes(
+  local: ReadonlyMap<string, string>,
+  manifest: SyncManifest,
+  state: SyncState,
+): PlanItem[] {
+  return planActions(
+    local,
+    new Map(Object.entries(manifest.files).map(([path, file]) => [path, file.sha256])),
+    new Map(Object.entries(state.base).map(([path, file]) => [path, file.sha256])),
+  ).filter((item) => item.action !== "none");
+}
+
+export { decide };
+export type { LocalFile, PlanItem, RemoteFile, SyncManifest, SyncState };
+export { sortPaths };
+

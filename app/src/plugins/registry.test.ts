@@ -4,7 +4,7 @@ import { getPluginDefinition, PLUGINS } from "./registry";
 
 describe("plugin registry", () => {
   it("registers the built-in clock as an enabled topbar widget", () => {
-    expect(PLUGINS.map((plugin) => plugin.id)).toEqual(["clock", "pomodoro", "quickCapture"]);
+    expect(PLUGINS.map((plugin) => plugin.id)).toEqual(["clock", "pomodoro", "quickCapture", "sync"]);
 
     const clock = getPluginDefinition("clock");
     expect(clock).toBeDefined();
@@ -49,3 +49,4 @@ describe("plugin registry", () => {
     });
   });
 });
+

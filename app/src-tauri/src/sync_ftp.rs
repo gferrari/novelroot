@@ -1,0 +1,712 @@
+use base64::engine::general_purpose::STANDARD;
+use base64::Engine as _;
+use serde::{Deserialize, Serialize};
+use std::io::Cursor;
+use std::net::ToSocketAddrs;
+use std::path::{Path, PathBuf};
+use std::sync::{Mutex, OnceLock};
+use std::time::Duration;
+use suppaftp::native_tls::TlsConnector;
+use suppaftp::{FtpStream, NativeTlsConnector, NativeTlsFtpStream};
+
+const SERVICE: &str = "dev.gferrari.novelroot.sync";
+const CONFIG_FILE: &str = "sync.json";
+const META_DIR: &str = ".novelroot";
+const LEGACY_META_DIR: &str = ".novelmark";
+const STAGING: &str = "_novelroot_sync/staging";
+
+#[derive(Debug, Serialize, Deserialize, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct FtpRemoteConfig {
+    #[serde(default = "default_kind")]
+    pub kind: String,
+    #[serde(default)]
+    pub host: String,
+    #[serde(default = "default_port")]
+    pub port: u16,
+    #[serde(default)]
+    pub user: String,
+    #[serde(default)]
+    pub root: String,
+    #[serde(default = "default_secure")]
+    pub secure: String,
+    #[serde(default)]
+    pub secret_ref: String,
+    #[serde(default = "default_timeout")]
+    pub timeout_ms: u64,
+}
+
+#[derive(Debug, Serialize, Deserialize, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct SyncConfigFile {
+    #[serde(default = "default_version")]
+    pub v: u32,
+    #[serde(default)]
+    pub workspace_id: String,
+    #[serde(default = "default_enabled")]
+    pub enabled: bool,
+    #[serde(default)]
+    pub remote: FtpRemoteConfig,
+    #[serde(default)]
+    pub last_sync_at: Option<String>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RemoteEntry {
+    pub path: String,
+    pub name: String,
+    pub is_dir: bool,
+    pub size: u64,
+    pub mtime_ms: Option<u64>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProbeCheck {
+    pub name: String,
+    pub ok: bool,
+    pub detail: String,
+}
+
+fn default_kind() -> String {
+    "ftp".into()
+}
+fn default_port() -> u16 {
+    21
+}
+fn default_secure() -> String {
+    "none".into()
+}
+fn default_timeout() -> u64 {
+    20_000
+}
+fn default_version() -> u32 {
+    1
+}
+fn default_enabled() -> bool {
+    true
+}
+
+impl Default for FtpRemoteConfig {
+    fn default() -> Self {
+        Self {
+            kind: default_kind(),
+            host: String::new(),
+            port: default_port(),
+            user: String::new(),
+            root: String::new(),
+            secure: default_secure(),
+            secret_ref: String::new(),
+            timeout_ms: default_timeout(),
+        }
+    }
+}
+
+impl Default for SyncConfigFile {
+    fn default() -> Self {
+        Self {
+            v: default_version(),
+            workspace_id: String::new(),
+            enabled: true,
+            remote: FtpRemoteConfig::default(),
+            last_sync_at: None,
+        }
+    }
+}
+
+fn meta_dir(workspace: &Path) -> PathBuf {
+    if workspace.join(META_DIR).is_dir() || !workspace.join(LEGACY_META_DIR).is_dir() {
+        workspace.join(META_DIR)
+    } else {
+        workspace.join(LEGACY_META_DIR)
+    }
+}
+
+fn config_path(workspace: &Path) -> PathBuf {
+    meta_dir(workspace).join(CONFIG_FILE)
+}
+
+fn normalize_root(root: &str) -> String {
+    let value = root.replace('\\', "/");
+    let trimmed = value.trim().trim_matches('/');
+    if trimmed.is_empty() {
+        "/".into()
+    } else {
+        format!("/{trimmed}")
+    }
+}
+
+fn normalize_path(path: &str) -> String {
+    path.replace('\\', "/").trim_matches('/').to_string()
+}
+
+fn default_config(_workspace: &Path) -> SyncConfigFile {
+    let id = uuid::Uuid::new_v4().to_string();
+    SyncConfigFile {
+        v: 1,
+        workspace_id: id.clone(),
+        enabled: true,
+        remote: FtpRemoteConfig {
+            secret_ref: format!("sync:{id}"),
+            ..Default::default()
+        },
+        last_sync_at: None,
+    }
+}
+
+fn read_config(workspace: &Path) -> Result<SyncConfigFile, String> {
+    let path = config_path(workspace);
+    if !path.is_file() {
+        return Ok(default_config(workspace));
+    }
+    let raw = std::fs::read_to_string(&path).map_err(|error| format!("No se pudo leer sync.json: {error}"))?;
+    let mut config: SyncConfigFile = serde_json::from_str(&raw).map_err(|error| {
+        format!("La configuración de sync no es JSON válido: {error}")
+    })?;
+    if config.workspace_id.is_empty() {
+        config.workspace_id = uuid::Uuid::new_v4().to_string();
+    }
+    if config.remote.secret_ref.is_empty() {
+        config.remote.secret_ref = format!("sync:{}", config.workspace_id);
+    }
+    if config.remote.port == 0 {
+        config.remote.port = 21;
+    }
+    Ok(config)
+}
+
+fn write_config(workspace: &Path, mut config: SyncConfigFile) -> Result<SyncConfigFile, String> {
+    if config.workspace_id.trim().is_empty() {
+        config.workspace_id = uuid::Uuid::new_v4().to_string();
+    }
+    if config.remote.secret_ref.trim().is_empty() {
+        config.remote.secret_ref = format!("sync:{}", config.workspace_id);
+    }
+    if config.remote.port == 0 {
+        config.remote.port = 21;
+    }
+    config.v = 1;
+    let dir = meta_dir(workspace);
+    std::fs::create_dir_all(&dir).map_err(|error| format!("No se pudo crear .novelroot: {error}"))?;
+    let path = dir.join(CONFIG_FILE);
+    let text = serde_json::to_string_pretty(&config)
+        .map_err(|error| format!("No se pudo serializar sync.json: {error}"))?;
+    let temp = dir.join(format!(".sync.json.tmp-{}", std::process::id()));
+    std::fs::write(&temp, format!("{text}\n")).map_err(|error| format!("No se pudo escribir sync.json: {error}"))?;
+    std::fs::rename(&temp, &path).map_err(|error| {
+        let _ = std::fs::remove_file(&temp);
+        format!("No se pudo guardar sync.json: {error}")
+    })?;
+    Ok(config)
+}
+
+#[tauri::command]
+pub fn sync_config_load(workspace: String) -> Result<SyncConfigFile, String> {
+    read_config(&PathBuf::from(workspace))
+}
+
+#[tauri::command]
+pub fn sync_config_save(workspace: String, config: SyncConfigFile) -> Result<SyncConfigFile, String> {
+    write_config(&PathBuf::from(workspace), config)
+}
+
+#[tauri::command]
+pub fn sync_secret_set(key: String, value: String) -> Result<(), String> {
+    let entry = keyring::Entry::new(SERVICE, &key).map_err(|error| format!("Llavero: {error}"))?;
+    entry.set_password(&value).map_err(|error| format!("No se pudo guardar la contraseña: {error}"))
+}
+
+#[tauri::command]
+pub fn sync_secret_has(key: String) -> Result<bool, String> {
+    let entry = keyring::Entry::new(SERVICE, &key).map_err(|error| format!("Llavero: {error}"))?;
+    Ok(entry.get_password().is_ok())
+}
+
+#[tauri::command]
+pub fn sync_secret_delete(key: String) -> Result<(), String> {
+    let entry = keyring::Entry::new(SERVICE, &key).map_err(|error| format!("Llavero: {error}"))?;
+    match entry.delete_credential() {
+        Ok(()) => Ok(()),
+        Err(keyring::Error::NoEntry) => Ok(()),
+        Err(error) => Err(format!("No se pudo borrar la contraseña: {error}")),
+    }
+}
+
+fn password_for(config: &FtpRemoteConfig) -> Result<String, String> {
+    let entry = keyring::Entry::new(SERVICE, &config.secret_ref)
+        .map_err(|error| format!("Llavero: {error}"))?;
+    entry.get_password().map_err(|error| {
+        format!("No hay contraseña guardada para {}: {error}", config.secret_ref)
+    })
+}
+
+enum Inner {
+    Plain(FtpStream),
+    Secure(NativeTlsFtpStream),
+}
+
+struct Session {
+    fingerprint: String,
+    inner: Inner,
+}
+
+macro_rules! with_inner {
+    ($inner:expr, $ftp:ident, $body:block) => {
+        match &mut $inner {
+            Inner::Plain($ftp) => $body,
+            Inner::Secure($ftp) => $body,
+        }
+    };
+}
+
+macro_rules! with_ftp {
+    ($session:expr, $ftp:ident, $body:block) => {
+        match &mut $session.inner {
+            Inner::Plain($ftp) => $body,
+            Inner::Secure($ftp) => $body,
+        }
+    };
+}
+
+fn connect(config: &FtpRemoteConfig) -> Result<Inner, String> {
+    let address = (config.host.as_str(), config.port)
+        .to_socket_addrs()
+        .map_err(|error| format!("No se pudo resolver {}: {error}", config.host))?
+        .next()
+        .ok_or_else(|| format!("No se pudo resolver {}.", config.host))?;
+    let timeout = Duration::from_millis(config.timeout_ms.max(10_000));
+    let password = password_for(config)?;
+    let root = normalize_root(&config.root);
+
+    let mut inner = match config.secure.as_str() {
+        "implicit" => {
+            let connector = NativeTlsConnector::from(
+                TlsConnector::builder()
+                    .build()
+                    .map_err(|error| format!("TLS: {error}"))?,
+            );
+            Inner::Secure(
+                NativeTlsFtpStream::connect_secure_implicit(address, connector, &config.host)
+                    .map_err(|error| format!("Conexión FTPS implícita: {error}"))?,
+            )
+        }
+        _ => {
+            let plain = FtpStream::connect_timeout(address, timeout)
+                .map_err(|error| format!("Conexión FTP: {error}"))?;
+            if config.secure == "explicit" {
+                let connector = NativeTlsConnector::from(
+                    TlsConnector::builder()
+                        .build()
+                        .map_err(|error| format!("TLS: {error}"))?,
+                );
+                let secure = NativeTlsFtpStream::connect_timeout(address, timeout)
+                    .map_err(|error| format!("Conexión FTP: {error}"))?;
+                Inner::Secure(
+                    secure
+                        .into_secure(connector, &config.host)
+                        .map_err(|error| format!("FTPS explícito: {error}"))?,
+                )
+            } else {
+                Inner::Plain(plain)
+            }
+        }
+    };
+
+    with_inner!(inner, ftp, {
+        ftp.x_login(&config.user, &password)
+            .map_err(|error| format!("Usuario o contraseña FTP incorrectos: {error}"))?;
+        let _ = ftp.x_transfer_type(suppaftp::types::FileType::Binary);
+        ftp.x_set_mode(suppaftp::Mode::Passive);
+        if root != "/" && ftp.x_cd(&root).is_err() {
+            ensure_dirs(ftp, root.trim_matches('/'))?;
+            ftp.x_cd(&root)
+                .map_err(|error| format!("No se pudo entrar a la carpeta {root}: {error}"))?;
+        }
+    });
+
+    Ok(inner)
+}
+
+fn ensure_dirs(ftp: &mut impl FtpOps, path: &str) -> Result<(), String> {
+    let mut current = String::new();
+    for segment in path.split('/').filter(|segment| !segment.is_empty()) {
+        current = if current.is_empty() {
+            segment.to_string()
+        } else {
+            format!("{current}/{segment}")
+        };
+        let _ = ftp.x_mkdir(&current);
+    }
+    Ok(())
+}
+
+fn ensure_parent(ftp: &mut impl FtpOps, path: &str) {
+    if let Some((parent, _)) = path.rsplit_once('/') {
+        let _ = ensure_dirs(ftp, parent);
+    }
+}
+
+trait FtpOps {
+    fn x_cd(&mut self, path: &str) -> Result<(), String>;
+    fn x_login(&mut self, user: &str, password: &str) -> Result<(), String>;
+    fn x_mkdir(&mut self, path: &str) -> Result<(), String>;
+    fn x_size(&mut self, path: &str) -> Result<u64, String>;
+    fn x_mdtm(&mut self, path: &str) -> Result<u64, String>;
+    fn x_retr(&mut self, path: &str) -> Result<Vec<u8>, String>;
+    fn x_put(&mut self, path: &str, data: &[u8]) -> Result<u64, String>;
+    fn x_rename(&mut self, from: &str, to: &str) -> Result<(), String>;
+    fn x_remove(&mut self, path: &str) -> Result<(), String>;
+    fn x_mlsd(&mut self, path: Option<&str>) -> Result<Vec<String>, String>;
+    fn x_list(&mut self, path: Option<&str>) -> Result<Vec<String>, String>;
+    fn x_transfer_type(&mut self, kind: suppaftp::types::FileType) -> Result<(), String>;
+    fn x_set_mode(&mut self, mode: suppaftp::Mode);
+}
+
+macro_rules! impl_ftp_ops {
+    ($type:ty) => {
+        impl FtpOps for $type {
+            fn x_cd(&mut self, path: &str) -> Result<(), String> {
+                suppaftp::ImplFtpStream::cwd(self, path).map_err(|error| error.to_string())
+            }
+            fn x_login(&mut self, user: &str, password: &str) -> Result<(), String> {
+                suppaftp::ImplFtpStream::login(self, user, password).map_err(|error| error.to_string())
+            }
+            fn x_mkdir(&mut self, path: &str) -> Result<(), String> {
+                suppaftp::ImplFtpStream::mkdir(self, path).map_err(|error| error.to_string())
+            }
+            fn x_size(&mut self, path: &str) -> Result<u64, String> {
+                suppaftp::ImplFtpStream::size(self, path)
+                    .map(|value| value as u64)
+                    .map_err(|error| error.to_string())
+            }
+            fn x_mdtm(&mut self, path: &str) -> Result<u64, String> {
+                suppaftp::ImplFtpStream::mdtm(self, path)
+                    .map(|value| value.and_utc().timestamp_millis() as u64)
+                    .map_err(|error| error.to_string())
+            }
+            fn x_retr(&mut self, path: &str) -> Result<Vec<u8>, String> {
+                suppaftp::ImplFtpStream::retr_as_buffer(self, path)
+                    .map(|cursor| cursor.into_inner())
+                    .map_err(|error| error.to_string())
+            }
+            fn x_put(&mut self, path: &str, data: &[u8]) -> Result<u64, String> {
+                suppaftp::ImplFtpStream::put_file(self, path, &mut Cursor::new(data))
+                    .map_err(|error| error.to_string())
+            }
+            fn x_rename(&mut self, from: &str, to: &str) -> Result<(), String> {
+                suppaftp::ImplFtpStream::rename(self, from, to).map_err(|error| error.to_string())
+            }
+            fn x_remove(&mut self, path: &str) -> Result<(), String> {
+                suppaftp::ImplFtpStream::rm(self, path).map_err(|error| error.to_string())
+            }
+            fn x_mlsd(&mut self, path: Option<&str>) -> Result<Vec<String>, String> {
+                suppaftp::ImplFtpStream::mlsd(self, path).map_err(|error| error.to_string())
+            }
+            fn x_list(&mut self, path: Option<&str>) -> Result<Vec<String>, String> {
+                suppaftp::ImplFtpStream::list(self, path).map_err(|error| error.to_string())
+            }
+            fn x_transfer_type(&mut self, kind: suppaftp::types::FileType) -> Result<(), String> {
+                suppaftp::ImplFtpStream::transfer_type(self, kind).map_err(|error| error.to_string())
+            }
+            fn x_set_mode(&mut self, mode: suppaftp::Mode) {
+                suppaftp::ImplFtpStream::set_mode(self, mode)
+            }
+        }
+    };
+}
+
+impl_ftp_ops!(FtpStream);
+impl_ftp_ops!(NativeTlsFtpStream);
+
+fn new_session(config: &FtpRemoteConfig) -> Result<Session, String> {
+    if config.host.trim().is_empty() {
+        return Err("Configurá el servidor FTP.".into());
+    }
+    if config.user.trim().is_empty() {
+        return Err("Configurá el usuario FTP.".into());
+    }
+    let fingerprint = format!(
+        "{}:{}:{}:{}:{}",
+        config.host, config.port, config.user, config.secure, config.root
+    );
+    Ok(Session {
+        fingerprint,
+        inner: connect(config)?,
+    })
+}
+
+static SESSION: OnceLock<Mutex<Option<Session>>> = OnceLock::new();
+
+fn session_slot() -> &'static Mutex<Option<Session>> {
+    SESSION.get_or_init(|| Mutex::new(None))
+}
+
+fn ensure_session(config: &FtpRemoteConfig) -> Result<(), String> {
+    let mut slot = session_slot().lock().map_err(|_| "Sesión FTP bloqueada.".to_string())?;
+    let fingerprint = format!(
+        "{}:{}:{}:{}:{}",
+        config.host, config.port, config.user, config.secure, config.root
+    );
+    if slot.as_ref().is_some_and(|session| session.fingerprint == fingerprint) {
+        return Ok(());
+    }
+    *slot = Some(new_session(config)?);
+    Ok(())
+}
+
+fn close_session() {
+    if let Ok(mut slot) = session_slot().lock() {
+        if let Some(mut session) = slot.take() {
+            with_ftp!(session, ftp, {
+                let _ = ftp.x_cd("/");
+                let _ = ftp.quit();
+            });
+        }
+    }
+}
+
+#[tauri::command]
+pub fn sync_ftp_open(config: FtpRemoteConfig) -> Result<(), String> {
+    ensure_session(&config)
+}
+
+#[tauri::command]
+pub fn sync_ftp_close() -> Result<(), String> {
+    close_session();
+    Ok(())
+}
+
+#[tauri::command]
+pub fn sync_ftp_probe(config: FtpRemoteConfig) -> Result<Vec<ProbeCheck>, String> {
+    let mut session = new_session(&config)?;
+    let mut checks = vec![ProbeCheck {
+        name: "connect".into(),
+        ok: true,
+        detail: format!("{}:{}", config.host, config.port),
+    }];
+    let list = with_ftp!(session, ftp, { ftp.x_mlsd(None).or_else(|_| ftp.x_list(None)) });
+    checks.push(ProbeCheck {
+        name: "passive".into(),
+        ok: list.is_ok(),
+        detail: if list.is_ok() { "PASV/MLSD ok".into() } else { "Sin listado".into() },
+    });
+    let id = uuid::Uuid::new_v4().to_string();
+    let staging = format!("{STAGING}/probe-{id}.txt");
+    let renamed = format!("{STAGING}/probe-{id}.ok");
+    let write_ok = with_ftp!(session, ftp, {
+        let _ = ensure_dirs(ftp, STAGING);
+        let uploaded = ftp.x_put(&staging, b"ok").is_ok();
+        let moved = uploaded && ftp.x_rename(&staging, &renamed).is_ok();
+        if moved {
+            let _ = ftp.x_remove(&renamed);
+        } else {
+            let _ = ftp.x_remove(&staging);
+        }
+        moved
+    });
+    checks.push(ProbeCheck {
+        name: "rename".into(),
+        ok: write_ok,
+        detail: if write_ok { "STOR + RNFR/RNTO ok".into() } else { "Sin rename atómico".into() },
+    });
+    Ok(checks)
+}
+
+#[tauri::command]
+pub fn sync_ftp_stat(config: FtpRemoteConfig, path: String) -> Result<Option<RemoteEntry>, String> {
+    ensure_session(&config)?;
+    let mut slot = session_slot().lock().map_err(|_| "Sesión FTP bloqueada.".to_string())?;
+    let session = slot.as_mut().ok_or("Sin sesión FTP.")?;
+    let target = normalize_path(&path);
+    let result = with_ftp!(session, ftp, {
+        let size = ftp.x_size(&target);
+        match size {
+            Ok(size) => Some(RemoteEntry {
+                path: target.clone(),
+                name: target.rsplit('/').next().unwrap_or(&target).to_string(),
+                is_dir: false,
+                size,
+                mtime_ms: ftp.x_mdtm(&target).ok(),
+            }),
+            Err(_) => None,
+        }
+    });
+    Ok(result)
+}
+
+#[tauri::command]
+pub fn sync_ftp_read(config: FtpRemoteConfig, path: String) -> Result<String, String> {
+    ensure_session(&config)?;
+    let mut slot = session_slot().lock().map_err(|_| "Sesión FTP bloqueada.".to_string())?;
+    let session = slot.as_mut().ok_or("Sin sesión FTP.")?;
+    let data = with_ftp!(session, ftp, { ftp.x_retr(&normalize_path(&path)) })?;
+    Ok(STANDARD.encode(data))
+}
+
+#[tauri::command]
+pub fn sync_ftp_write(
+    config: FtpRemoteConfig,
+    path: String,
+    base64: String,
+) -> Result<RemoteEntry, String> {
+    let data = STANDARD
+        .decode(base64)
+        .map_err(|error| format!("Base64 inválido: {error}"))?;
+    ensure_session(&config)?;
+    let mut slot = session_slot().lock().map_err(|_| "Sesión FTP bloqueada.".to_string())?;
+    let session = slot.as_mut().ok_or("Sin sesión FTP.")?;
+    let target = normalize_path(&path);
+    let staging = format!("{STAGING}/{}", uuid::Uuid::new_v4());
+    with_ftp!(session, ftp, {
+        ensure_parent(ftp, &target);
+        let _ = ensure_dirs(ftp, STAGING);
+        ftp.x_put(&staging, &data)
+            .map_err(|error| format!("No se pudo subir {target}: {error}"))?;
+        let mut moved = ftp.x_rename(&staging, &target).is_ok();
+        if !moved {
+            let _ = ftp.x_remove(&target);
+            moved = ftp.x_rename(&staging, &target).is_ok();
+        }
+        if !moved {
+            let _ = ftp.x_remove(&staging);
+            ftp.x_put(&target, &data)
+                .map_err(|error| format!("No se pudo escribir {target}: {error}"))?;
+        }
+        let size = ftp.x_size(&target).unwrap_or(data.len() as u64);
+        if size != data.len() as u64 {
+            return Err(format!(
+                "La verificación de tamaño de {target} falló ({size} != {}).",
+                data.len()
+            ));
+        }
+        Ok(RemoteEntry {
+            path: target.clone(),
+            name: target.rsplit('/').next().unwrap_or(&target).to_string(),
+            is_dir: false,
+            size,
+            mtime_ms: ftp.x_mdtm(&target).ok(),
+        })
+    })
+}
+
+#[tauri::command]
+pub fn sync_ftp_remove(config: FtpRemoteConfig, path: String) -> Result<(), String> {
+    ensure_session(&config)?;
+    let mut slot = session_slot().lock().map_err(|_| "Sesión FTP bloqueada.".to_string())?;
+    let session = slot.as_mut().ok_or("Sin sesión FTP.")?;
+    with_ftp!(session, ftp, { ftp.x_remove(&normalize_path(&path)) })
+}
+
+#[tauri::command]
+pub fn sync_ftp_rename(config: FtpRemoteConfig, from: String, to: String) -> Result<(), String> {
+    ensure_session(&config)?;
+    let mut slot = session_slot().lock().map_err(|_| "Sesión FTP bloqueada.".to_string())?;
+    let session = slot.as_mut().ok_or("Sin sesión FTP.")?;
+    let target = normalize_path(&to);
+    with_ftp!(session, ftp, {
+        ensure_parent(ftp, &target);
+        ftp.x_rename(&normalize_path(&from), &target)
+    })
+}
+
+#[tauri::command]
+pub fn sync_ftp_mkdir(config: FtpRemoteConfig, path: String) -> Result<(), String> {
+    ensure_session(&config)?;
+    let mut slot = session_slot().lock().map_err(|_| "Sesión FTP bloqueada.".to_string())?;
+    let session = slot.as_mut().ok_or("Sin sesión FTP.")?;
+    with_ftp!(session, ftp, {
+        let _ = ensure_dirs(ftp, &normalize_path(&path));
+        Ok(())
+    })
+}
+
+fn parse_mlsd(lines: &[String], base: &str) -> Vec<RemoteEntry> {
+    let mut entries = Vec::new();
+    for line in lines {
+        let Some((facts, name)) = line.split_once(' ') else { continue };
+        if name == "." || name == ".." {
+            continue;
+        }
+        let mut is_dir = false;
+        let mut size = 0u64;
+        let mut mtime = None;
+        for fact in facts.split(';') {
+            if let Some((key, value)) = fact.split_once('=') {
+                match key.to_ascii_lowercase().as_str() {
+                    "type" => is_dir = value.eq_ignore_ascii_case("dir"),
+                    "size" => size = value.parse().unwrap_or(0),
+                    "modify" => {
+                        if let Ok(date) = chrono::NaiveDateTime::parse_from_str(value, "%Y%m%d%H%M%S") {
+                            mtime = Some(date.and_utc().timestamp_millis() as u64);
+                        }
+                    }
+                    _ => {}
+                }
+            }
+        }
+        let path = if base.is_empty() {
+            name.to_string()
+        } else {
+            format!("{}/{}", base.trim_end_matches('/'), name)
+        };
+        entries.push(RemoteEntry {
+            path: if is_dir { format!("{path}/") } else { path },
+            name: name.to_string(),
+            is_dir,
+            size,
+            mtime_ms: mtime,
+        });
+    }
+    entries
+}
+
+fn parse_list(lines: &[String], base: &str) -> Vec<RemoteEntry> {
+    let mut entries = Vec::new();
+    for line in lines {
+        let parts: Vec<&str> = line.split_whitespace().collect();
+        if parts.len() < 9 {
+            continue;
+        }
+        let name = parts[parts.len() - 1];
+        if name == "." || name == ".." {
+            continue;
+        }
+        let is_dir = parts[0].starts_with('d');
+        let size = parts[4].parse().unwrap_or(0);
+        let path = if base.is_empty() {
+            name.to_string()
+        } else {
+            format!("{}/{}", base.trim_end_matches('/'), name)
+        };
+        entries.push(RemoteEntry {
+            path: if is_dir { format!("{path}/") } else { path },
+            name: name.to_string(),
+            is_dir,
+            size,
+            mtime_ms: None,
+        });
+    }
+    entries
+}
+
+#[tauri::command]
+pub fn sync_ftp_list(config: FtpRemoteConfig, path: String) -> Result<Vec<RemoteEntry>, String> {
+    ensure_session(&config)?;
+    let mut slot = session_slot().lock().map_err(|_| "Sesión FTP bloqueada.".to_string())?;
+    let session = slot.as_mut().ok_or("Sin sesión FTP.")?;
+    let base = normalize_path(&path);
+    let argument = if base.is_empty() { None } else { Some(base.as_str()) };
+    let entries = with_ftp!(session, ftp, {
+        match ftp.x_mlsd(argument) {
+            Ok(lines) => parse_mlsd(&lines, &base),
+            Err(_) => {
+                let lines = ftp.x_list(argument).map_err(|error| format!("No se pudo listar {base}: {error}"))?;
+                parse_list(&lines, &base)
+            }
+        }
+    });
+    Ok(entries)
+}
+
+

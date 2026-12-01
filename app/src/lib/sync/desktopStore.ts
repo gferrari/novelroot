@@ -1,0 +1,120 @@
+import type { LocalFile, LocalStore } from "./types";
+import { isSyncablePath, normalizeRelativePath } from "./paths";
+import { sha256Hex, utf8Encode, utf8Decode } from "./hash";
+import { archiveFile, listDir, readText, saveText, writeNewText } from "../tauri";
+
+function joinWorkspace(workspace: string, relative: string): string {
+  const separator = workspace.includes("\\") ? "\\" : "/";
+  return `${workspace.replace(/[\\/]+$/, "")}${separator}${relative.replace(/\//g, separator)}`;
+}
+
+function relativeFrom(workspace: string, path: string): string | null {
+  const normalizedWorkspace = workspace.replace(/\\/g, "/").replace(/\/+$/, "");
+  const normalizedPath = path.replace(/\\/g, "/");
+  if (!normalizedPath.startsWith(`${normalizedWorkspace}/`)) return null;
+  return normalizedPath.slice(normalizedWorkspace.length + 1);
+}
+
+async function walk(workspace: string, directory: string): Promise<string[]> {
+  const entries = await listDir(directory);
+  const files: string[] = [];
+  for (const entry of entries) {
+    if (entry.isDir) {
+      const relative = relativeFrom(workspace, entry.path);
+      if (!relative) continue;
+      const first = relative.split("/")[0]?.toLowerCase();
+      if (first === ".novelroot" || first === ".novelmark" || first === "media" || first === "source" || first === "_archivo" || first === "node_modules" || first === ".git") {
+        continue;
+      }
+      files.push(...(await walk(workspace, entry.path)));
+    } else {
+      files.push(entry.path);
+    }
+  }
+  return files;
+}
+
+async function fileMtime(path: string): Promise<number | null> {
+  try {
+    return (await readText(path)).mtimeMs;
+  } catch {
+    return null;
+  }
+}
+
+export function desktopLocalStore(workspace: string): LocalStore {
+  return {
+    async scan(): Promise<LocalFile[]> {
+      const files = (await walk(workspace, workspace))
+        .map((path) => relativeFrom(workspace, path))
+        .filter((path): path is string => path !== null && isSyncablePath(path));
+      const out: LocalFile[] = [];
+      for (const relative of files) {
+        try {
+          const doc = await readText(joinWorkspace(workspace, relative));
+          const data = utf8Encode(doc.content);
+          out.push({
+            path: normalizeRelativePath(relative),
+            sha256: await sha256Hex(data),
+            size: data.length,
+            mtimeMs: doc.mtimeMs,
+          });
+        } catch {
+          // A file deleted between listing and reading is simply absent.
+        }
+      }
+      return out;
+    },
+
+    async read(path: string): Promise<Uint8Array> {
+      return utf8Encode((await readText(joinWorkspace(workspace, path))).content);
+    },
+
+    async write(path: string, data: Uint8Array): Promise<void> {
+      const absolute = joinWorkspace(workspace, path);
+      const current = await fileMtime(absolute);
+      const content = utf8Decode(data);
+      if (current === null) {
+        await writeNewText(absolute, content);
+        return;
+      }
+      const outcome = await saveText(absolute, content, current);
+      if (outcome.kind === "conflict") {
+        throw new Error("El archivo local cambió durante la sincronización.");
+      }
+    },
+
+    async remove(path: string): Promise<void> {
+      await archiveFile(joinWorkspace(workspace, path), workspace);
+    },
+
+    async writeConflict(path: string, data: Uint8Array): Promise<string> {
+      const normalized = normalizeRelativePath(path);
+      const relative = `.novelroot/conflicts/${normalized}`;
+      await writeNewText(joinWorkspace(workspace, relative), utf8Decode(data));
+      return relative;
+    },
+  };
+}
+
+export async function writeWorkspaceText(workspace: string, relative: string, content: string): Promise<void> {
+  const absolute = joinWorkspace(workspace, relative);
+  const current = await fileMtime(absolute);
+  if (current === null) {
+    await writeNewText(absolute, content);
+    return;
+  }
+  const outcome = await saveText(absolute, content, current);
+  if (outcome.kind === "conflict") {
+    throw new Error("El archivo cambió mientras se guardaba.");
+  }
+}
+
+export async function readWorkspaceText(workspace: string, relative: string): Promise<string | null> {
+  try {
+    return (await readText(joinWorkspace(workspace, relative))).content;
+  } catch {
+    return null;
+  }
+}
+
