@@ -54,6 +54,10 @@ export async function secretDelete(key: string): Promise<void> {
   await invokeCommand<void>("sync_secret_delete", { key });
 }
 
+export async function secretImportNetrc(key: string, host: string): Promise<boolean> {
+  return invokeCommand<boolean>("sync_secret_import_netrc", { key, host });
+}
+
 export async function ftpOpen(config: FtpRemoteConfig): Promise<void> {
   await invokeCommand<void>("sync_ftp_open", { config });
 }
@@ -120,3 +124,4 @@ export class DesktopFtpStore implements RemoteStore {
     );
   }
 }
+

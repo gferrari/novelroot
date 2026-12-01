@@ -233,6 +233,57 @@ pub fn sync_secret_delete(key: String) -> Result<(), String> {
     }
 }
 
+fn read_netrc_password(host: &str) -> Result<Option<String>, String> {
+    let home = std::env::var("USERPROFILE")
+        .or_else(|_| std::env::var("HOME"))
+        .map_err(|_| "No se pudo encontrar la carpeta del usuario.".to_string())?;
+    let candidates = [
+        PathBuf::from(&home).join(".config").join("nuro").join("netrc.gferrari"),
+        PathBuf::from(&home).join(".netrc"),
+        PathBuf::from(&home).join("_netrc"),
+    ];
+    let mut fallback: Option<String> = None;
+    for path in candidates {
+        let Ok(text) = std::fs::read_to_string(&path) else { continue };
+        for line in text.lines() {
+            let tokens: Vec<&str> = line.split_whitespace().collect();
+            let mut machine = "";
+            let mut password = "";
+            let mut index = 0;
+            while index + 1 < tokens.len() {
+                match tokens[index] {
+                    "machine" => machine = tokens[index + 1],
+                    "password" => password = tokens[index + 1],
+                    _ => {}
+                }
+                index += 2;
+            }
+            if password.is_empty() {
+                continue;
+            }
+            if !host.is_empty() && machine == host {
+                return Ok(Some(password.to_string()));
+            }
+            if fallback.is_none() {
+                fallback = Some(password.to_string());
+            }
+        }
+    }
+    Ok(fallback)
+}
+
+#[tauri::command]
+pub fn sync_secret_import_netrc(key: String, host: String) -> Result<bool, String> {
+    let Some(password) = read_netrc_password(&host)? else {
+        return Ok(false);
+    };
+    let entry = keyring::Entry::new(SERVICE, &key).map_err(|error| format!("Llavero: {error}"))?;
+    entry
+        .set_password(&password)
+        .map_err(|error| format!("No se pudo guardar la contraseña: {error}"))?;
+    Ok(true)
+}
+
 fn password_for(config: &FtpRemoteConfig) -> Result<String, String> {
     let entry = keyring::Entry::new(SERVICE, &config.secret_ref)
         .map_err(|error| format!("Llavero: {error}"))?;
@@ -768,3 +819,4 @@ pub async fn sync_ftp_mkdir(config: FtpRemoteConfig, path: String) -> Result<(),
 pub async fn sync_ftp_list(config: FtpRemoteConfig, path: String) -> Result<Vec<RemoteEntry>, String> {
     blocking(move || sync_ftp_list_blocking(config, path)).await
 }
+

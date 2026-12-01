@@ -2403,6 +2403,7 @@ pub fn run() {
             sync_ftp::sync_secret_set,
             sync_ftp::sync_secret_has,
             sync_ftp::sync_secret_delete,
+            sync_ftp::sync_secret_import_netrc,
             sync_ftp::sync_ftp_open,
             sync_ftp::sync_ftp_close,
             sync_ftp::sync_ftp_probe,

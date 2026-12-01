@@ -21,6 +21,7 @@ import {
   secretHas,
   secretSet,
   secretDelete,
+  secretImportNetrc,
   saveSyncConfig,
   type ProbeCheck,
   type SyncConfigFile,
@@ -89,6 +90,9 @@ export function SyncWidget({ workspace }: PluginWidgetProps) {
       });
       if (password.trim()) {
         await secretSet(next.remote.secretRef, password);
+        if (!(await secretHas(next.remote.secretRef))) {
+          throw new Error(t.plugins.sync.passwordNotStored);
+        }
         setPassword("");
         setHasSecret(true);
       }
@@ -150,6 +154,22 @@ export function SyncWidget({ workspace }: PluginWidgetProps) {
     } finally {
       setBusy("none");
       setProgress("");
+    }
+  }
+
+  async function importNetrc() {
+    if (!config) return;
+    setError(null);
+    try {
+      const ok = await secretImportNetrc(config.remote.secretRef, config.remote.host);
+      if (!ok) {
+        setError(t.plugins.sync.netrcNotFound);
+        return;
+      }
+      setHasSecret(true);
+      setMessage(t.plugins.sync.netrcOk);
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : String(reason));
     }
   }
 
@@ -283,7 +303,11 @@ export function SyncWidget({ workspace }: PluginWidgetProps) {
                               <button type="button" className="sync-link" onClick={() => void forgetPassword()}>
                                 {t.plugins.sync.forget}
                               </button>
-                            ) : null}
+                            ) : (
+                              <button type="button" className="sync-link" onClick={() => void importNetrc()}>
+                                netrc
+                              </button>
+                            )}
                           </div>
                           <small>{hasSecret ? t.plugins.sync.passwordSaved : t.plugins.sync.passwordMissing}</small>
                         </label>
@@ -392,4 +416,6 @@ export function SyncWidget({ workspace }: PluginWidgetProps) {
     </>
   );
 }
+
+
 
