@@ -466,19 +466,16 @@ fn close_session() {
     }
 }
 
-#[tauri::command]
-pub fn sync_ftp_open(config: FtpRemoteConfig) -> Result<(), String> {
+fn sync_ftp_open_blocking(config: FtpRemoteConfig) -> Result<(), String> {
     ensure_session(&config)
 }
 
-#[tauri::command]
-pub fn sync_ftp_close() -> Result<(), String> {
+fn sync_ftp_close_blocking() -> Result<(), String> {
     close_session();
     Ok(())
 }
 
-#[tauri::command]
-pub fn sync_ftp_probe(config: FtpRemoteConfig) -> Result<Vec<ProbeCheck>, String> {
+fn sync_ftp_probe_blocking(config: FtpRemoteConfig) -> Result<Vec<ProbeCheck>, String> {
     let mut session = new_session(&config)?;
     let mut checks = vec![ProbeCheck {
         name: "connect".into(),
@@ -513,8 +510,7 @@ pub fn sync_ftp_probe(config: FtpRemoteConfig) -> Result<Vec<ProbeCheck>, String
     Ok(checks)
 }
 
-#[tauri::command]
-pub fn sync_ftp_stat(config: FtpRemoteConfig, path: String) -> Result<Option<RemoteEntry>, String> {
+fn sync_ftp_stat_blocking(config: FtpRemoteConfig, path: String) -> Result<Option<RemoteEntry>, String> {
     ensure_session(&config)?;
     let mut slot = session_slot().lock().map_err(|_| "Sesión FTP bloqueada.".to_string())?;
     let session = slot.as_mut().ok_or("Sin sesión FTP.")?;
@@ -535,8 +531,7 @@ pub fn sync_ftp_stat(config: FtpRemoteConfig, path: String) -> Result<Option<Rem
     Ok(result)
 }
 
-#[tauri::command]
-pub fn sync_ftp_read(config: FtpRemoteConfig, path: String) -> Result<String, String> {
+fn sync_ftp_read_blocking(config: FtpRemoteConfig, path: String) -> Result<String, String> {
     ensure_session(&config)?;
     let mut slot = session_slot().lock().map_err(|_| "Sesión FTP bloqueada.".to_string())?;
     let session = slot.as_mut().ok_or("Sin sesión FTP.")?;
@@ -544,8 +539,7 @@ pub fn sync_ftp_read(config: FtpRemoteConfig, path: String) -> Result<String, St
     Ok(STANDARD.encode(data))
 }
 
-#[tauri::command]
-pub fn sync_ftp_write(
+fn sync_ftp_write_blocking(
     config: FtpRemoteConfig,
     path: String,
     base64: String,
@@ -590,16 +584,14 @@ pub fn sync_ftp_write(
     })
 }
 
-#[tauri::command]
-pub fn sync_ftp_remove(config: FtpRemoteConfig, path: String) -> Result<(), String> {
+fn sync_ftp_remove_blocking(config: FtpRemoteConfig, path: String) -> Result<(), String> {
     ensure_session(&config)?;
     let mut slot = session_slot().lock().map_err(|_| "Sesión FTP bloqueada.".to_string())?;
     let session = slot.as_mut().ok_or("Sin sesión FTP.")?;
     with_ftp!(session, ftp, { ftp.x_remove(&normalize_path(&path)) })
 }
 
-#[tauri::command]
-pub fn sync_ftp_rename(config: FtpRemoteConfig, from: String, to: String) -> Result<(), String> {
+fn sync_ftp_rename_blocking(config: FtpRemoteConfig, from: String, to: String) -> Result<(), String> {
     ensure_session(&config)?;
     let mut slot = session_slot().lock().map_err(|_| "Sesión FTP bloqueada.".to_string())?;
     let session = slot.as_mut().ok_or("Sin sesión FTP.")?;
@@ -610,8 +602,7 @@ pub fn sync_ftp_rename(config: FtpRemoteConfig, from: String, to: String) -> Res
     })
 }
 
-#[tauri::command]
-pub fn sync_ftp_mkdir(config: FtpRemoteConfig, path: String) -> Result<(), String> {
+fn sync_ftp_mkdir_blocking(config: FtpRemoteConfig, path: String) -> Result<(), String> {
     ensure_session(&config)?;
     let mut slot = session_slot().lock().map_err(|_| "Sesión FTP bloqueada.".to_string())?;
     let session = slot.as_mut().ok_or("Sin sesión FTP.")?;
@@ -690,8 +681,7 @@ fn parse_list(lines: &[String], base: &str) -> Vec<RemoteEntry> {
     entries
 }
 
-#[tauri::command]
-pub fn sync_ftp_list(config: FtpRemoteConfig, path: String) -> Result<Vec<RemoteEntry>, String> {
+fn sync_ftp_list_blocking(config: FtpRemoteConfig, path: String) -> Result<Vec<RemoteEntry>, String> {
     ensure_session(&config)?;
     let mut slot = session_slot().lock().map_err(|_| "Sesión FTP bloqueada.".to_string())?;
     let session = slot.as_mut().ok_or("Sin sesión FTP.")?;
@@ -710,3 +700,67 @@ pub fn sync_ftp_list(config: FtpRemoteConfig, path: String) -> Result<Vec<Remote
 }
 
 
+
+async fn blocking<T, F>(f: F) -> Result<T, String>
+where
+    T: Send + 'static,
+    F: FnOnce() -> Result<T, String> + Send + 'static,
+{
+    tauri::async_runtime::spawn_blocking(f)
+        .await
+        .map_err(|error| format!("Tarea FTP interrumpida: {error}"))?
+}
+
+#[tauri::command]
+pub async fn sync_ftp_open(config: FtpRemoteConfig) -> Result<(), String> {
+    blocking(move || sync_ftp_open_blocking(config)).await
+}
+
+#[tauri::command]
+pub async fn sync_ftp_close() -> Result<(), String> {
+    blocking(sync_ftp_close_blocking).await
+}
+
+#[tauri::command]
+pub async fn sync_ftp_probe(config: FtpRemoteConfig) -> Result<Vec<ProbeCheck>, String> {
+    blocking(move || sync_ftp_probe_blocking(config)).await
+}
+
+#[tauri::command]
+pub async fn sync_ftp_stat(config: FtpRemoteConfig, path: String) -> Result<Option<RemoteEntry>, String> {
+    blocking(move || sync_ftp_stat_blocking(config, path)).await
+}
+
+#[tauri::command]
+pub async fn sync_ftp_read(config: FtpRemoteConfig, path: String) -> Result<String, String> {
+    blocking(move || sync_ftp_read_blocking(config, path)).await
+}
+
+#[tauri::command]
+pub async fn sync_ftp_write(
+    config: FtpRemoteConfig,
+    path: String,
+    base64: String,
+) -> Result<RemoteEntry, String> {
+    blocking(move || sync_ftp_write_blocking(config, path, base64)).await
+}
+
+#[tauri::command]
+pub async fn sync_ftp_remove(config: FtpRemoteConfig, path: String) -> Result<(), String> {
+    blocking(move || sync_ftp_remove_blocking(config, path)).await
+}
+
+#[tauri::command]
+pub async fn sync_ftp_rename(config: FtpRemoteConfig, from: String, to: String) -> Result<(), String> {
+    blocking(move || sync_ftp_rename_blocking(config, from, to)).await
+}
+
+#[tauri::command]
+pub async fn sync_ftp_mkdir(config: FtpRemoteConfig, path: String) -> Result<(), String> {
+    blocking(move || sync_ftp_mkdir_blocking(config, path)).await
+}
+
+#[tauri::command]
+pub async fn sync_ftp_list(config: FtpRemoteConfig, path: String) -> Result<Vec<RemoteEntry>, String> {
+    blocking(move || sync_ftp_list_blocking(config, path)).await
+}
