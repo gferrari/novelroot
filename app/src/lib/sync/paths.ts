@@ -37,7 +37,7 @@ export function isSyncablePath(path: string): boolean {
   if (name.startsWith(".")) return false;
   if (EXCLUDED_FILES.has(name) && name !== "novelroot.json") return false;
   if (name === "novelroot.json") return segments.length === 1;
-  if (/\.(tmp|bak)$/i.test(name) || name.endsWith("~")) return false;
+  if (/\.(tmp|bak)$/i.test(name) || name.includes(".tmp-") || name.endsWith("~")) return false;
   return /\.md$/i.test(name) || name === "novelroot.json";
 }
 
