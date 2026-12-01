@@ -36,11 +36,12 @@ export function isSyncablePath(path: string): boolean {
   const name = segments[segments.length - 1];
   if (name.startsWith(".")) return false;
   if (EXCLUDED_FILES.has(name) && name !== "novelroot.json") return false;
-  if (name === "novelroot.json") return segments.length === 1;
+  if (name === "novelroot.json" || name === "novelmark.json") return segments.length === 1;
   if (/\.(tmp|bak)$/i.test(name) || name.includes(".tmp-") || name.endsWith("~")) return false;
-  return /\.md$/i.test(name) || name === "novelroot.json";
+  return /\.md$/i.test(name) || name === "novelroot.json" || name === "novelmark.json";
 }
 
 export function sortPaths(paths: Iterable<string>): string[] {
   return [...paths].sort((left, right) => left.localeCompare(right, "en"));
 }
+

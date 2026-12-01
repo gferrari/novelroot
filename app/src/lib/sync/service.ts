@@ -4,6 +4,7 @@ import { parseManifest } from "./manifest";
 import { syncProject, type SyncProgress } from "./engine";
 import type { SyncManifest, SyncReport, SyncState } from "./types";
 import { desktopLocalStore, readWorkspaceText, writeWorkspaceText } from "./desktopStore";
+import { loadWorkspaceName } from "../workspaceInfo";
 import {
   DesktopFtpStore,
   ftpClose,
@@ -25,14 +26,7 @@ export function desktopDeviceId(): string {
 }
 
 async function workspaceName(workspace: string): Promise<string> {
-  const raw = await readWorkspaceText(workspace, "novelroot.json");
-  if (!raw) return workspace.split(/[\\/]/).pop() ?? "NovelRoot";
-  try {
-    const value = JSON.parse(raw) as { name?: unknown };
-    return typeof value.name === "string" ? value.name : "NovelRoot";
-  } catch {
-    return "NovelRoot";
-  }
+  return loadWorkspaceName(workspace);
 }
 
 async function loadState(workspace: string, config: SyncConfigFile, workspaceId: string): Promise<SyncState> {
