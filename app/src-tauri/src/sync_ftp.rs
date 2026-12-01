@@ -402,7 +402,7 @@ fn ensure_dirs(ftp: &mut impl FtpOps, path: &str) -> Result<(), String> {
         } else {
             format!("{current}/{segment}")
         };
-        let _ = ftp.x_mkdir(&format!("/{current}"));
+        let _ = ftp.x_mkdir(&current);
     }
     Ok(())
 }
