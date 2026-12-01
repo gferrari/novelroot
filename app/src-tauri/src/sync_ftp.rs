@@ -555,17 +555,21 @@ fn sync_ftp_write_blocking(
     with_ftp!(session, ftp, {
         ensure_parent(ftp, &target);
         let _ = ensure_dirs(ftp, STAGING);
-        ftp.x_put(&staging, &data)
-            .map_err(|error| format!("No se pudo subir {target}: {error}"))?;
-        let mut moved = ftp.x_rename(&staging, &target).is_ok();
-        if !moved {
-            let _ = ftp.x_remove(&target);
-            moved = ftp.x_rename(&staging, &target).is_ok();
-        }
-        if !moved {
-            let _ = ftp.x_remove(&staging);
+        let staged = ftp.x_put(&staging, &data).is_ok();
+        if !staged {
             ftp.x_put(&target, &data)
                 .map_err(|error| format!("No se pudo escribir {target}: {error}"))?;
+        } else {
+            let mut moved = ftp.x_rename(&staging, &target).is_ok();
+            if !moved {
+                let _ = ftp.x_remove(&target);
+                moved = ftp.x_rename(&staging, &target).is_ok();
+            }
+            if !moved {
+                let _ = ftp.x_remove(&staging);
+                ftp.x_put(&target, &data)
+                    .map_err(|error| format!("No se pudo escribir {target}: {error}"))?;
+            }
         }
         let size = ftp.x_size(&target).unwrap_or(data.len() as u64);
         if size != data.len() as u64 {
