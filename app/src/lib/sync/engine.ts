@@ -114,9 +114,12 @@ async function refreshManifestWithRemoteSizes(
   options: SyncOptions,
   manifest: SyncManifest,
 ): Promise<void> {
+  const total = Object.keys(manifest.files).length;
+  let missing = 0;
   for (const [path, entry] of Object.entries(manifest.files)) {
     const stat = await options.remote.stat(path);
     if (!stat) {
+      missing += 1;
       delete manifest.files[path];
       continue;
     }
@@ -129,6 +132,14 @@ async function refreshManifestWithRemoteSizes(
       size: data.length,
       mtimeMs: stat.mtimeMs,
     };
+  }
+  // If most of the indexed remote files suddenly "disappear", it is far more
+  // likely a broken listing/stat than a real deletion. Abort instead of
+  // re-uploading local copies over remote edits.
+  if (total >= 5 && missing >= 5 && missing * 4 >= total) {
+    throw new Error(
+      `El servidor no respondió por ${missing} de ${total} archivos. Se detiene la sincronización para no sobrescribir el remoto.`,
+    );
   }
   // A file created outside the manifest is invisible until the next bootstrap.
   // Normal mode only reconciles known paths; that is deliberate (no listing).
