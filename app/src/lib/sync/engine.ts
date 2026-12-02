@@ -355,7 +355,8 @@ export async function syncProject(options: SyncOptions): Promise<SyncResult> {
   state.lastSyncAt = now().toISOString();
 
   if (options.dryRun !== true && report.ok) {
-    if (remoteMutated || report.operations.length > 0 || manifest.rev === 0) {
+    const nameChanged = nextManifest.workspaceName !== options.workspaceName;
+    if (remoteMutated || report.operations.length > 0 || manifest.rev === 0 || nameChanged) {
       const previous = await manifestSha256(manifest);
       nextManifest.rev = manifest.rev + 1;
       nextManifest.previous = previous;

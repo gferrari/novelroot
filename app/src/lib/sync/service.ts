@@ -5,6 +5,7 @@ import { syncProject, type SyncProgress } from "./engine";
 import type { SyncManifest, SyncReport, SyncState } from "./types";
 import { desktopLocalStore, readWorkspaceText, writeWorkspaceText } from "./desktopStore";
 import { loadWorkspaceName } from "../workspaceInfo";
+import { projectNameFromPath } from "../projects";
 import {
   DesktopFtpStore,
   ftpClose,
@@ -27,6 +28,30 @@ export function desktopDeviceId(): string {
 
 async function workspaceName(workspace: string): Promise<string> {
   return loadWorkspaceName(workspace);
+}
+
+/**
+ * Legacy folders can be missing their root config after an interrupted sync.
+ * In that case the folder basename is not the project name; use the copy that
+ * lives on the remote instead of publishing "story" as the workspace name.
+ */
+async function resolvedWorkspaceName(
+  workspace: string,
+  store: DesktopFtpStore,
+): Promise<string> {
+  const local = await workspaceName(workspace);
+  if (local !== projectNameFromPath(workspace)) return local;
+  for (const path of ["novelroot.json", "novelmark.json"]) {
+    try {
+      if (!(await store.stat(path))) continue;
+      const raw = new TextDecoder().decode(await store.read(path));
+      const data = JSON.parse(raw) as { name?: unknown };
+      if (typeof data.name === "string" && data.name.trim()) return data.name.trim();
+    } catch {
+      // Keep looking; the sync itself still works without a display name.
+    }
+  }
+  return local;
 }
 
 async function loadState(workspace: string, config: SyncConfigFile, workspaceId: string): Promise<SyncState> {
@@ -80,7 +105,7 @@ export async function runDesktopSync(
       remote: store,
       state,
       manifest: remoteManifest,
-      workspaceName: await workspaceName(workspace),
+      workspaceName: await resolvedWorkspaceName(workspace, store),
       deviceId: desktopDeviceId(),
       verifyRemoteSizes: true,
       dryRun,

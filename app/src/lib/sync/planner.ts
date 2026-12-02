@@ -17,13 +17,15 @@ export function decide(
   if (local !== null && remote !== null && local === remote) {
     action = base === local ? "none" : "converged";
   } else if (local !== null && remote === null) {
-    // The remote copy disappeared. Propagate the deletion only if the local
-    // file is untouched; otherwise keep the local text and restore the remote.
-    action = base === null || base !== local ? "upload" : "deleteLocal";
+    // Never propagate a missing remote file as a local deletion. A missing
+    // upload can be a failed transfer, a rebuilt index or a partial remote
+    // restore; the safe response is always to restore the remote copy.
+    action = "upload";
   } else if (local === null && remote !== null) {
-    // The local copy disappeared. Propagate the deletion only if the remote
-    // copy is untouched; otherwise restore the local file from the remote.
-    action = base === null || base !== remote ? "download" : "deleteRemote";
+    // Never propagate a missing local file as a remote deletion. On mobile a
+    // file can be missing after an interrupted download or a reinstall; the
+    // safe response is always to restore the local copy.
+    action = "download";
   } else if (local !== null && remote !== null && local !== remote) {
     if (base === null) action = "conflict";
     else if (local === base) action = "download";
