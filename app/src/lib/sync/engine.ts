@@ -90,7 +90,7 @@ async function reconstructManifest(options: SyncOptions): Promise<SyncManifest> 
 async function readManifest(
   options: SyncOptions,
   report: SyncReport,
-): Promise<SyncManifest> {
+): Promise<{ manifest: SyncManifest; missing: boolean }> {
   const remoteEntry = await options.remote.stat(MANIFEST_PATH);
   if (!remoteEntry) {
     report.operations.push({
@@ -98,7 +98,7 @@ async function readManifest(
       action: "upload",
       detail: "bootstrap: se reconstruye el índice remoto",
     });
-    return reconstructManifest(options);
+    return { manifest: await reconstructManifest(options), missing: true };
   }
   const raw = new TextDecoder().decode(await options.remote.read(MANIFEST_PATH));
   const manifest = parseManifest(raw);
@@ -107,7 +107,7 @@ async function readManifest(
       "La carpeta remota pertenece a otro proyecto. Revisá el workspaceId.",
     );
   }
-  return manifest;
+  return { manifest, missing: false };
 }
 
 async function refreshManifestWithRemoteSizes(
@@ -172,16 +172,41 @@ export async function syncProject(options: SyncOptions): Promise<SyncResult> {
   const localFiles = (await options.local.scan()).filter((file) => isSyncablePath(file.path));
   const localIndex = new Map(localFiles.map((file) => [normalizeRelativePath(file.path), file]));
 
-  let manifest = options.manifest ?? (await readManifest(options, report));
+  const loadedManifest = options.manifest
+    ? { manifest: options.manifest, missing: false }
+    : await readManifest(options, report);
+  let manifest = loadedManifest.manifest;
+  const state: SyncState = {
+    ...options.state,
+    base: { ...options.state.base },
+    remote: { ...options.state.remote },
+  };
+  if (localFiles.length === 0 && Object.keys(state.base).length > 0) {
+    throw new Error(
+      "No se encontraron archivos locales del proyecto. Se detiene la sincronización para no borrar el remoto.",
+    );
+  }
+  if (loadedManifest.missing && Object.keys(state.base).length > 0) {
+    // The remote index is gone. Never interpret a missing manifest as "all
+    // remote files were deleted": forget the base and converge safely,
+    // uploading local files and preserving anything that still exists.
+    state.base = {};
+    report.operations.push({
+      path: MANIFEST_PATH,
+      action: "conflict",
+      detail: "manifiesto perdido: se reconstruye sin borrar archivos locales",
+    });
+  }
   report.manifestRev = manifest.rev;
   if (options.verifyRemoteSizes !== false) {
+    options.onProgress?.({ phase: "scan", message: "Revisando el estado remoto" });
     await refreshManifestWithRemoteSizes(options, manifest);
   }
 
   const remoteIndex = new Map(
     Object.entries(manifest.files).map(([path, file]) => [path, file.sha256]),
   );
-  const baseIndex = new Map(Object.entries(options.state.base).map(([path, file]) => [path, file.sha256]));
+  const baseIndex = new Map(Object.entries(state.base).map(([path, file]) => [path, file.sha256]));
 
   const localHashes = new Map<string, string>();
   for (const [path, file] of localIndex) localHashes.set(path, file.sha256);
@@ -196,11 +221,6 @@ export async function syncProject(options: SyncOptions): Promise<SyncResult> {
   const deletesRemote = plan.filter((item) => item.action === "deleteRemote");
   const converged = plan.filter((item) => item.action === "converged");
 
-  const state: SyncState = {
-    ...options.state,
-    base: { ...options.state.base },
-    remote: { ...options.state.remote },
-  };
   const nextManifest: SyncManifest = {
     ...manifest,
     files: { ...manifest.files },
@@ -378,4 +398,5 @@ export function planFromIndexes(
 export { decide };
 export type { LocalFile, PlanItem, RemoteFile, SyncManifest, SyncState };
 export { sortPaths };
+
 

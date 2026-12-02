@@ -40,6 +40,7 @@ export function SyncWidget({ workspace }: PluginWidgetProps) {
   const [hasSecret, setHasSecret] = useState(false);
   const [busy, setBusy] = useState<"none" | "saving" | "testing" | "syncing" | "dry">("none");
   const [progress, setProgress] = useState("");
+  const [liveOps, setLiveOps] = useState<string[]>([]);
   const [checks, setChecks] = useState<ProbeCheck[] | null>(null);
   const [report, setReport] = useState<SyncReport | null>(null);
   const [message, setMessage] = useState<string | null>(null);
@@ -141,12 +142,17 @@ export function SyncWidget({ workspace }: PluginWidgetProps) {
     setReport(null);
     setError(null);
     setProgress(t.plugins.sync.progress);
+    setLiveOps([]);
     try {
       const result = await runDesktopSync(
         workspace,
         (event: SyncProgress) => {
-          if ("path" in event) setProgress(`${event.phase}: ${event.path}`);
-          else setProgress(event.message);
+          if ("path" in event) {
+            setProgress(`${event.phase}: ${event.path}`);
+            setLiveOps((current) => [...current.slice(-30), `${event.phase}: ${event.path}`]);
+          } else {
+            setProgress(event.message);
+          }
         },
         dryRun,
       );
@@ -354,10 +360,19 @@ export function SyncWidget({ workspace }: PluginWidgetProps) {
                       </div>
 
                       {busy === "syncing" || busy === "dry" ? (
-                        <div className="sync-progress">
-                          <div />
-                          <small>{progress}</small>
-                        </div>
+                        <>
+                          <div className="sync-progress">
+                            <div />
+                            <small>{progress}</small>
+                          </div>
+                          {liveOps.length > 0 ? (
+                            <div className="sync-live">
+                              {liveOps.slice(-8).map((line, index) => (
+                                <span key={`${line}-${index}`}>{line}</span>
+                              ))}
+                            </div>
+                          ) : null}
+                        </>
                       ) : null}
                     </>
                   )}
@@ -390,6 +405,14 @@ export function SyncWidget({ workspace }: PluginWidgetProps) {
                         <span className="muted">
                           {t.plugins.sync.operations}: {report.operations.length} · rev {report.manifestRev}
                         </span>
+                      </div>
+                      <div className="sync-summary-line">
+                        {["upload", "download", "deleteLocal", "deleteRemote", "conflict"].map((action) => {
+                          const count = report.operations.filter((operation) => operation.action === action).length;
+                          return count > 0 ? (
+                            <span key={action}>{action}: {count}</span>
+                          ) : null;
+                        })}
                       </div>
                       {conflicts > 0 ? (
                         <p className="sync-note sync-note--warn">
