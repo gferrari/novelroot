@@ -236,7 +236,7 @@ export class WorkspaceService {
     const schemas = await this.schemas();
     const kinds = options.type ? [options.type] : [...ENTITY_KINDS];
     const counts = {} as Record<EntityKind, number> & { scripts: number };
-    const items: { type: EntityKind; id: string; title: string }[] = [];
+    const items: { type: EntityKind; id: string; title: string; path: string; chapter: string }[] = [];
     const revisionEntries: { path: string; revision: string }[] = [];
 
     for (const kind of kinds) {
@@ -259,6 +259,8 @@ export class WorkspaceService {
           type: kind,
           id: String(loaded.values.id || entry.name.replace(/\.md$/i, "")),
           title: String(loaded.values[schema.titleKey] || loaded.values.id || entry.name.replace(/\.md$/i, "")),
+          path: this.fs.relative(entry.path),
+          chapter: kind === "scene" ? String(loaded.values.chapter ?? "").trim() : "",
         });
       }
     }
@@ -283,14 +285,40 @@ export class WorkspaceService {
     const revision = projectRevision(revisionEntries);
     if (options.ifNoneMatch === revision) return { notModified: true, revision };
     const sorted = items.sort((a, b) => a.type.localeCompare(b.type) || a.id.localeCompare(b.id));
+    const folders = Object.fromEntries(
+      kinds.map((kind) => [kind, `${schemaForKind(kind, schemas).folder}/`]),
+    );
+    if (kinds.includes("scene")) folders.script = "script/";
+    const chapterNumber = (value: string) => {
+      const trimmed = value.trim();
+      if (!trimmed) return Number.POSITIVE_INFINITY;
+      const number = Number(trimmed);
+      return Number.isFinite(number) ? number : Number.POSITIVE_INFINITY;
+    };
+    const sceneOrder = sorted
+      .filter((item) => item.type === "scene")
+      .sort(
+        (a, b) =>
+          chapterNumber(a.chapter) - chapterNumber(b.chapter) ||
+          a.title.localeCompare(b.title, "es", { numeric: true, sensitivity: "base" }) ||
+          a.id.localeCompare(b.id),
+      )
+      .map((item) => item.id);
+    const scriptIds = scripts
+      .map((entry) => entry.name.replace(/\.md$/i, ""))
+      .sort((a, b) => a.localeCompare(b, "es", { numeric: true, sensitivity: "base" }));
     return {
       counts,
       revision,
       ...(options.includeItems === false
         ? {}
         : {
-            columns: ["type", "id", "title"],
-            items: sorted.map((item) => [item.type, item.id, item.title]),
+            folders,
+            columns: ["type", "id", "title", "path"],
+            items: sorted.map((item) => [item.type, item.id, item.title, item.path]),
+            ...(kinds.includes("scene")
+              ? { sceneOrder, scripts: scriptIds }
+              : {}),
           }),
     };
   }

@@ -122,7 +122,9 @@ El cliente debe soportar transporte stdio. No uses una URL ni un puerto.
 
 ## Tools
 
-- `list_workspace`: índice compacto con conteos, ids y títulos. No devuelve valores ni contenido.
+- `list_workspace`: índice compacto del proyecto para empezar sin adivinar rutas: conteos,
+  `folders` (carpeta de cada tipo), `items` `[type, id, title, path]`, `sceneOrder` (escenas por
+  capítulo y título) y `scripts` (escenas con guion). No devuelve valores ni contenido.
 - `get_recent_activity`: últimos cambios por archivo, con `since`, `actor` y `limit`. No devuelve
   contenido Markdown y nunca indexa `.novelroot/`.
 - `read_entity`: lee metadatos, campos seleccionados o contenido explícito. Acepta `id` o `path`,

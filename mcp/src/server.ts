@@ -11,7 +11,8 @@ const entityType = z.enum(ENTITY_KINDS);
 const entityValues = z.record(z.string(), z.union([z.string(), z.array(z.string())]));
 
 const INSTRUCTIONS = `NovelRoot MCP: operá el Markdown del proyecto de forma incremental y segura.
-- Empezá por list_workspace. Consultá get_project_context antes de cambios de canon o estilo.
+- Empezá por list_workspace, el índice del proyecto: folders dice qué carpeta usa cada tipo, items trae [type, id, title, path] de cada archivo, sceneOrder ordena las escenas por capítulo y título, y scripts lista las escenas que tienen guion. Con ese índice no hace falta adivinar rutas: leé con read_entity {type, id} o path y read_script {sceneId}.
+- Consultá get_project_context antes de cambios de canon o estilo.
 - Leé sólo la entidad, campos o rango necesarios.
 - Preferí ids y revisiones; usá ifNoneMatch para evitar relecturas.
 - No repitas Markdown ni valores completos en la respuesta al usuario.
@@ -38,7 +39,7 @@ export function createMcpServer(fs: NodeWorkspaceFileSystem): McpServer {
 
   server.registerTool("list_workspace", {
     title: "Listar workspace",
-    description: "Índice compacto del proyecto. No devuelve contenido ni valores completos.",
+    description: "Índice compacto del proyecto: folders por tipo, items [type, id, title, path], sceneOrder por capítulo y título, y scripts con guion. No devuelve contenido ni valores completos.",
     inputSchema: {
       type: entityType.optional(),
       includeItems: z.boolean().default(true),

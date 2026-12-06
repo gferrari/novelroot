@@ -550,6 +550,7 @@ test("MCP activation generates a portable stdio config and copyable prompt", () 
       },
     },
   });
+  assert.match(activation.prompt, /sceneOrder sorts scenes by chapter and title/);
   assert.match(activation.prompt, /Do not install Node or start HTTP/);
   assert.match(activation.prompt, /locations\/ is the place catalogue/);
   assert.match(activation.prompt, /media\/index\.json/);

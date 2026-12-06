@@ -105,6 +105,7 @@ describe("MCP stdio read-only", () => {
   it("completa el handshake, publica instrucciones estables y expone las tools", async () => {
     expect(client.getServerVersion()).toEqual({ name: "novelroot", version: "0.1.0-alpha.1" });
     expect(client.getInstructions()).toContain("ifNoneMatch");
+    expect(client.getInstructions()).toContain("sceneOrder");
     expect(client.getInstructions()).toContain("No edites desde memoria");
     expect(client.getInstructions()).toContain("locations/");
     expect(client.getInstructions()).toContain("media/index.json");
@@ -137,19 +138,31 @@ describe("MCP stdio read-only", () => {
     const first = payload(raw);
     const second = await call("list_workspace");
     expect(first.counts).toMatchObject({ scene: 1, character: 1, note: 1, document: 1, scripts: 1 });
-    expect(first.columns).toEqual(["type", "id", "title"]);
+    expect(first.folders).toEqual({
+      bible: "bible/",
+      scene: "structure/",
+      script: "script/",
+      character: "cast/",
+      voice: "style/",
+      location: "locations/",
+      document: "documents/",
+      note: "notes/",
+    });
+    expect(first.columns).toEqual(["type", "id", "title", "path"]);
     expect(first.items).toEqual([
-      ["bible", "biblia", "Biblia"],
-      ["character", "nora", "Nora"],
-      ["document", "guia", "Guía"],
-      ["location", "casa", "Casa"],
-      ["note", "nota", "Nota"],
-      ["scene", "e1_4", "Escena"],
-      ["voice", "nora", "nora"],
+      ["bible", "biblia", "Biblia", "bible/biblia.md"],
+      ["character", "nora", "Nora", "cast/nora.md"],
+      ["document", "guia", "Guía", "documents/guia.md"],
+      ["location", "casa", "Casa", "locations/casa.md"],
+      ["note", "nota", "Nota", "notes/nota.md"],
+      ["scene", "e1_4", "Escena", "structure/e1_4.md"],
+      ["voice", "nora", "nora", "style/nora.md"],
     ]);
+    expect(first.sceneOrder).toEqual(["e1_4"]);
+    expect(first.scripts).toEqual(["e1_4"]);
     expect(first).not.toHaveProperty("workspace");
     expect(JSON.stringify(first)).toBe(JSON.stringify(second));
-    expect(JSON.stringify(first).length).toBeLessThan(1_500);
+    expect(JSON.stringify(first).length).toBeLessThan(2_200);
   });
 
   it("lee la Biblia por secciones y usa ifNoneMatch", async () => {
