@@ -28,9 +28,18 @@ function listItems(value: EntityValue | undefined): string[] {
     .filter(Boolean);
 }
 
+/** Empty fields and sections are not shown in read mode: only what was written counts. */
+function hasValue(value: EntityValue | undefined): boolean {
+  if (value === undefined || value === null) return false;
+  if (Array.isArray(value)) return value.some((item) => String(item).trim() !== "");
+  return String(value).trim() !== "";
+}
+
 export function EntityReadView({ schema, values, identity, variant = "default" }: EntityReadViewProps) {
   const { t } = useI18n();
-  const fields = schema.fields.filter((field) => !field.derived && !field.hidden);
+  const fields = schema.fields.filter(
+    (field) => !field.derived && !field.hidden && hasValue(values[field.key]),
+  );
 
   return (
     <div className={`entity-read${variant === "longform" ? " entity-read--longform" : ""}`}>
@@ -47,11 +56,12 @@ export function EntityReadView({ schema, values, identity, variant = "default" }
         </dl>
       )}
 
-      {schema.sections.map((section) => {
+      {schema.sections.flatMap((section) => {
         const value = values[section.key];
         const items = section.type === "list" ? listItems(value) : [];
         const text = section.type === "text" ? String(value ?? "").trim() : "";
-        return (
+        if (section.type === "list" ? items.length === 0 : !text) return [];
+        return [
           <section
             className={`entity-read__section${
               section.custom ? " entity-read__section--custom" : ""
@@ -65,30 +75,24 @@ export function EntityReadView({ schema, values, identity, variant = "default" }
               )}
             </div>
             {section.type === "list" ? (
-              items.length > 0 ? (
-                section.listStyle === "ordered" ? (
-                  <ol className="entity-read__list">
-                    {items.map((item, index) => (
-                      <li key={`${item}-${index}`}>{item}</li>
-                    ))}
-                  </ol>
-                ) : (
-                  <ul className="entity-read__list">
-                    {items.map((item, index) => (
-                      <li key={`${item}-${index}`}>{item}</li>
-                    ))}
-                  </ul>
-                )
+              section.listStyle === "ordered" ? (
+                <ol className="entity-read__list">
+                  {items.map((item, index) => (
+                    <li key={`${item}-${index}`}>{item}</li>
+                  ))}
+                </ol>
               ) : (
-                <p className="entity-read__empty">—</p>
+                <ul className="entity-read__list">
+                  {items.map((item, index) => (
+                    <li key={`${item}-${index}`}>{item}</li>
+                  ))}
+                </ul>
               )
-            ) : text ? (
-              <MarkdownText text={text} />
             ) : (
-              <p className="entity-read__empty">—</p>
+              <MarkdownText text={text} />
             )}
-          </section>
-        );
+          </section>,
+        ];
       })}
       <span className="entity-read__mode">{t.common.read}</span>
     </div>

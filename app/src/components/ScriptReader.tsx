@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
-import { ArrowRight, GitBranch, Image, Pause, Play, Sparkles, Volume2 } from "lucide-react";
+import { ArrowLeft, ArrowRight, GitBranch, Image, Pause, Play, Sparkles, Volume2 } from "lucide-react";
 import { resolveMediaReference, type MediaAsset } from "../../../core/src/media.ts";
 import type { EntityEditor } from "../hooks/useEntity";
 import { useMediaLibrary } from "../hooks/useMediaLibrary";
 import { useI18n } from "../i18n/useI18n";
 import { parseScriptForReading, type ScriptReaderBlock } from "../lib/scriptReader";
-import { readMediaAsset } from "../lib/tauri";
+import { scriptNeighbors, scriptReadingOrder, type ScriptReadingItem } from "../lib/scriptList";
+import { listDir, readMediaAsset } from "../lib/tauri";
 import { normalizeSpeakerName, speakerColor } from "../lib/speakerLabels";
 import { listEntities } from "../lib/schema/entity";
 import { useWorkspaceSchemas } from "../lib/schema/WorkspaceSchemaProvider";
@@ -18,6 +19,7 @@ type ScriptReaderProps = {
   scene: EntityEditor;
   content: string;
   characterColors: Readonly<Record<string, string>>;
+  onOpenScript?: (sceneId: string) => void;
 };
 
 function StageIcon({ type }: { type: "sound" | "transition" | "effect" }) {
@@ -99,11 +101,19 @@ export function ScriptReader({
   scene,
   content,
   characterColors,
+  onOpenScript,
 }: ScriptReaderProps) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const { scene: sceneSchema } = useWorkspaceSchemas();
   const mediaLibrary = useMediaLibrary(workspace);
   const [targetLabels, setTargetLabels] = useState<Readonly<Record<string, string>>>({});
+  const [readingOrder, setReadingOrder] = useState<ScriptReadingItem[]>([]);
+  const readerRef = useRef<HTMLDivElement>(null);
+
+  // Anterior/Siguiente swaps the scene without remounting: restart at the top.
+  useEffect(() => {
+    readerRef.current?.scrollTo({ top: 0 });
+  }, [scenePath]);
   const blocks = useMemo(() => parseScriptForReading(content), [content]);
   const sceneTitle =
     String(scene.values.title || scene.values.id || "").trim() || t.editor.readTitleFallback;
@@ -117,18 +127,41 @@ export function ScriptReader({
 
   useEffect(() => {
     let cancelled = false;
-    void listEntities(`${workspace}/structure`, sceneSchema)
-      .then((scenes) => {
+    void Promise.all([
+      listEntities(`${workspace}/structure`, sceneSchema),
+      listDir(`${workspace}/script`).catch(() => []),
+    ])
+      .then(([scenes, entries]) => {
         if (cancelled) return;
         setTargetLabels(Object.fromEntries(scenes.map((entry) => [entry.id, entry.title])));
+        const scriptIds = entries
+          .filter((entry) => !entry.isDir && entry.name.endsWith(".md"))
+          .map((entry) => entry.name.replace(/\.md$/i, ""));
+        setReadingOrder(
+          scriptReadingOrder(
+            scenes.map((entry) => ({
+              id: entry.id,
+              title: entry.title,
+              chapter: String(entry.values.chapter ?? ""),
+            })),
+            scriptIds,
+            locale,
+          ),
+        );
       })
       .catch(() => {
-        if (!cancelled) setTargetLabels({});
+        if (cancelled) return;
+        setTargetLabels({});
+        setReadingOrder([]);
       });
     return () => {
       cancelled = true;
     };
-  }, [sceneSchema, workspace]);
+  }, [locale, sceneSchema, workspace]);
+
+  const currentSceneId =
+    scenePath.split(/[\\/]/).pop()?.replace(/\.md$/i, "") ?? "";
+  const neighbors = scriptNeighbors(readingOrder, currentSceneId);
 
   const stageLabel = (type: "sound" | "transition" | "effect") => {
     if (type === "sound") return t.editor.readSound;
@@ -262,13 +295,45 @@ export function ScriptReader({
   };
 
   return (
-    <div className="script-reader">
+    <div className="script-reader" ref={readerRef}>
       <header className="script-reader__head">
         <h1>{sceneTitle}</h1>
         {readingSubtitle && <p>{readingSubtitle}</p>}
       </header>
       <SceneContextStrip workspace={workspace} scenePath={scenePath} scene={scene} />
       <article className="script-reader__page">{blocks.map(renderBlock)}</article>
+      {onOpenScript && (neighbors.previous || neighbors.next) && (
+        <nav className="script-reader__nav" aria-label={t.editor.readMode}>
+          {neighbors.previous ? (
+            <button
+              type="button"
+              className="btn script-reader__nav-btn"
+              onClick={() => neighbors.previous && onOpenScript(neighbors.previous.id)}
+            >
+              <ArrowLeft size={15} />
+              <span className="script-reader__nav-text">
+                <small>{t.editor.previousScene}</small>
+                <strong>{neighbors.previous.title}</strong>
+              </span>
+            </button>
+          ) : (
+            <span />
+          )}
+          {neighbors.next && (
+            <button
+              type="button"
+              className="btn btn--primary script-reader__nav-btn script-reader__nav-btn--next"
+              onClick={() => neighbors.next && onOpenScript(neighbors.next.id)}
+            >
+              <span className="script-reader__nav-text">
+                <small>{t.editor.nextScene}</small>
+                <strong>{neighbors.next.title}</strong>
+              </span>
+              <ArrowRight size={15} />
+            </button>
+          )}
+        </nav>
+      )}
     </div>
   );
 }

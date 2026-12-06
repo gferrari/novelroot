@@ -112,3 +112,56 @@ export function buildScriptList(
     scenes: scenes.length,
   };
 }
+
+export type ScriptReadingItem = {
+  id: string;
+  title: string;
+};
+
+/**
+ * Reading order of the drafts, as listed in Guion: scenes grouped by chapter
+ * and sorted by title, followed by orphan scripts. Only existing scripts
+ * take part, so Anterior/Siguiente never opens a missing file.
+ */
+export function scriptReadingOrder(
+  scenes: readonly ScriptListScene[],
+  scriptIds: readonly string[],
+  locale: Locale = "es",
+): ScriptReadingItem[] {
+  const uniqueIds = [...new Set(scriptIds)].sort((a, b) =>
+    a.localeCompare(b, locale, { numeric: true, sensitivity: "base" }),
+  );
+  const stubs: ScriptListScript[] = uniqueIds.map((id) => ({
+    id,
+    path: `script/${id}.md`,
+    title: id,
+    mtimeMs: 0,
+    decisions: 0,
+    words: 0,
+  }));
+  return buildScriptList(scenes, stubs, locale).chapters.flatMap((chapter) =>
+    chapter.rows.map((row) => ({ id: row.id, title: row.title })),
+  );
+}
+
+export type ScriptNeighbors = {
+  previous: ScriptReadingItem | null;
+  next: ScriptReadingItem | null;
+  index: number;
+  total: number;
+};
+
+/** Neighbours of `currentId` in reading order; index is -1 when not listed. */
+export function scriptNeighbors(
+  order: readonly ScriptReadingItem[],
+  currentId: string,
+): ScriptNeighbors {
+  const index = order.findIndex((item) => item.id === currentId);
+  if (index === -1) return { previous: null, next: null, index, total: order.length };
+  return {
+    previous: order[index - 1] ?? null,
+    next: order[index + 1] ?? null,
+    index,
+    total: order.length,
+  };
+}

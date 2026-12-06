@@ -338,6 +338,7 @@ export function EditorView({
               scene={scene}
               content={editor.content}
               characterColors={characterColors}
+              onOpenScript={onOpenScript}
             />
           ) : isScript && mode === "edit" && scenePath ? (
             <div

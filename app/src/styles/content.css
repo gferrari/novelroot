@@ -939,6 +939,67 @@
   border-color: var(--accent-line);
 }
 
+.script-list__chapter-toggle {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  padding: 4px 6px;
+  color: inherit;
+  text-align: left;
+  background: transparent;
+  border: 0;
+  border-radius: var(--radius-sm);
+}
+
+.script-list__chapter-toggle:hover {
+  background: var(--surface-hover);
+}
+
+.script-reader__nav {
+  display: flex;
+  gap: 12px;
+  align-items: stretch;
+  justify-content: space-between;
+  width: min(840px, 100%);
+  margin: 18px auto 0;
+}
+
+.script-reader__nav-btn {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  max-width: 100%;
+  height: auto;
+  padding: 10px 14px;
+}
+
+.script-reader__nav-btn--next {
+  margin-left: auto;
+  text-align: right;
+}
+
+.script-reader__nav-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  gap: 1px;
+}
+
+.script-reader__nav-text small {
+  font-size: calc(9px * var(--font-scale));
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  opacity: 0.75;
+}
+
+.script-reader__nav-text strong {
+  overflow: hidden;
+  font-size: calc(12px * var(--font-scale));
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .script-flow-view {
   display: flex;
   flex-direction: column;

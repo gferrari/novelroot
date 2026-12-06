@@ -286,6 +286,7 @@ export const en: Dictionary = {
       ready: "Sync configured",
       notConfigured: "Not configured",
       connected: "Remote configured",
+      unsynced: "Not synced",
       last: "Last sync",
       never: "Never",
       host: "Server",
@@ -321,7 +322,7 @@ export const en: Dictionary = {
       operations: "Operations",
       noOperations: "No changes.",
       close: "Close",
-      folderAuto: "The app creates and manages this folder.",
+      folderAuto: "The app creates and manages this folder itself, relative to your FTP home folder.",
     },
   },
   themes: {
@@ -636,6 +637,8 @@ export const en: Dictionary = {
     readUnknown: "Unclassified text",
     readUnknownTarget: "Scene not found",
     readNoTarget: "No target",
+    previousScene: "Previous",
+    nextScene: "Next",
     blocks: {
       insert: "Insert",
       dialogue: "Dialogue",

@@ -98,6 +98,20 @@ export function LocationsView({
     "background",
   );
 
+  // The dropzone imports through its own media library, so this view's
+  // snapshot must be reloaded too or the new bg_* id cannot resolve here.
+  const refreshListAndMedia = useCallback(async () => {
+    await Promise.all([refresh(), mediaLibrary.refresh()]);
+  }, [mediaLibrary.refresh, refresh]);
+
+  const updateBackground = useCallback(
+    async (path: string) => {
+      await assignEntityMediaReference(location, "background", path);
+      await refreshListAndMedia();
+    },
+    [location, refreshListAndMedia],
+  );
+
   const toggleEditing = useCallback(async () => {
     if (editing) {
       const wasDirty = location.dirty;
@@ -203,8 +217,9 @@ export function LocationsView({
       location.discard();
       await location.wait();
     }
+    await refreshListAndMedia();
     setSelectedId(null);
-  }, [confirm, location, t.common]);
+  }, [confirm, location, refreshListAndMedia, t.common]);
 
   const deleteLocation = async () => {
     if (!selected || !locationPath) return;
@@ -334,7 +349,7 @@ export function LocationsView({
                         name={String(location.values.name || selected.title)}
                         value={String(location.values.background || "")}
                         disabled={location.state === "saving"}
-                        onChange={(path) => assignEntityMediaReference(location, "background", path)}
+                        onChange={updateBackground}
                       />
                       <div className="entity-identity__fields">
                         <TextField

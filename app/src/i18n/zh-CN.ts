@@ -279,6 +279,7 @@ export const zhCN: Dictionary = {
       ready: "同步已配置",
       notConfigured: "未配置",
       connected: "远程目录已配置",
+      unsynced: "未同步",
       last: "上次同步",
       never: "从未",
       host: "服务器",
@@ -313,7 +314,7 @@ export const zhCN: Dictionary = {
       operations: "操作",
       noOperations: "没有变化。",
       close: "关闭",
-      folderAuto: "应用会自动创建并管理此文件夹。",
+      folderAuto: "应用会自动创建并管理此文件夹，相对于你的 FTP 主目录。",
     },
 
   },
@@ -625,6 +626,8 @@ export const zhCN: Dictionary = {
     readUnknown: "未分类文本",
     readUnknownTarget: "找不到场景",
     readNoTarget: "无目标",
+    previousScene: "上一场景",
+    nextScene: "下一场景",
     blocks: {
       insert: "插入",
       dialogue: "对话",

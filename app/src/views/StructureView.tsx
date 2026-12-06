@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ArrowLeft,
   BookOpen,
@@ -27,6 +27,12 @@ import { useI18n } from "../i18n/useI18n";
 import { shouldFlushEditorBlur } from "../lib/editorBlur";
 import { isBackendError } from "../lib/backendError";
 import { useBackendErrorFormatter } from "../hooks/useBackendError";
+import {
+  chapterOpenStorageKey,
+  readCollapsedChapters,
+  toggleCollapsedChapter,
+  writeCollapsedChapters,
+} from "../lib/chapterOpenState";
 import { sceneIdFromTitle, uniqueId } from "../lib/schema/document";
 import {
   archiveEntityFile,
@@ -92,12 +98,18 @@ export function StructureView({
   const [scriptError, setScriptError] = useState<string | null>(null);
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [backgroundPicker, setBackgroundPicker] = useState(false);
-  const [openChapters, setOpenChapters] = useState<Set<string>>(new Set());
+  const chaptersStorageKey = chapterOpenStorageKey(workspace, "structure");
+  const [collapsedChapters, setCollapsedChapters] = useState<Set<string>>(() =>
+    readCollapsedChapters(localStorage, chapterOpenStorageKey(workspace, "structure")),
+  );
   const [viewMode, setViewMode] = useState<"scenes" | "map">("scenes");
 
   const [mapSceneId, setMapSceneId] = useState<string | null>(null);
   const mapData = useScriptMapData(workspace, viewMode === "map", true);
-  const initializedChapters = useRef(false);
+
+  useEffect(() => {
+    setCollapsedChapters(readCollapsedChapters(localStorage, chaptersStorageKey));
+  }, [chaptersStorageKey]);
 
   const refresh = useCallback(async () => {
     setLoading(true);
@@ -265,7 +277,10 @@ export function StructureView({
       setCreating(false);
       setNewTitle("");
       setCreateError(null);
-      setOpenChapters((current) => new Set(current).add(newChapter || "sin"));
+      const nextCollapsed = new Set(collapsedChapters);
+      nextCollapsed.delete(newChapter || "sin");
+      writeCollapsedChapters(localStorage, chaptersStorageKey, nextCollapsed);
+      setCollapsedChapters(nextCollapsed);
       await refresh();
       setSelectedId(id);
       setEditing(true);
@@ -300,8 +315,9 @@ export function StructureView({
       scene.discard();
       await scene.wait();
     }
+    await refresh();
     setSelectedId(null);
-  }, [confirm, scene, t.common]);
+  }, [confirm, refresh, scene, t.common]);
 
   const deleteScene = async () => {
     if (!selected || !scenePath) return;
@@ -373,29 +389,23 @@ export function StructureView({
       }));
   }, [locale, scenes, movementOptions]);
 
-  useEffect(() => {
-    if (initializedChapters.current || grouped.length === 0) return;
-    initializedChapters.current = true;
-    setOpenChapters(new Set(grouped.map((group) => group.chapter)));
-  }, [grouped]);
-
-  const toggleChapter = useCallback((chapter: string) => {
-    setOpenChapters((current) => {
-      const next = new Set(current);
-      if (next.has(chapter)) next.delete(chapter);
-      else next.add(chapter);
-      return next;
-    });
-  }, []);
+  const toggleChapter = useCallback(
+    (chapter: string) => {
+      const next = toggleCollapsedChapter(collapsedChapters, chapter);
+      writeCollapsedChapters(localStorage, chaptersStorageKey, next);
+      setCollapsedChapters(next);
+    },
+    [chaptersStorageKey, collapsedChapters],
+  );
 
   const allOpen =
-    grouped.length > 0 && grouped.every((group) => openChapters.has(group.chapter));
+    grouped.length > 0 && grouped.every((group) => !collapsedChapters.has(group.chapter));
 
   const toggleAll = useCallback(() => {
-    setOpenChapters(
-      allOpen ? new Set() : new Set(grouped.map((group) => group.chapter)),
-    );
-  }, [allOpen, grouped]);
+    const next = allOpen ? new Set(grouped.map((group) => group.chapter)) : new Set<string>();
+    writeCollapsedChapters(localStorage, chaptersStorageKey, next);
+    setCollapsedChapters(next);
+  }, [allOpen, chaptersStorageKey, grouped]);
 
   const chapterLabel = (chapter: string) =>
     chapter === "sin"
@@ -720,7 +730,7 @@ export function StructureView({
           {!loading &&
             !error &&
             grouped.map((group) => {
-              const open = openChapters.has(group.chapter);
+              const open = !collapsedChapters.has(group.chapter);
               const total = group.movements.reduce(
                 (sum, movement) => sum + movement.scenes.length,
                 0,

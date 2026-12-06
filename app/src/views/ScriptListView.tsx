@@ -1,8 +1,14 @@
-import { useEffect, useState } from "react";
-import { ChevronRight, FileDown, FileText, GitBranch } from "lucide-react";
+import { useCallback, useEffect, useState } from "react";
+import { ChevronDown, ChevronRight, FileDown, FileText, GitBranch } from "lucide-react";
 import { EmptyState } from "../components/EmptyState";
 import { useI18n } from "../i18n/useI18n";
 import { useBackendErrorFormatter } from "../hooks/useBackendError";
+import {
+  chapterOpenStorageKey,
+  readCollapsedChapters,
+  toggleCollapsedChapter,
+  writeCollapsedChapters,
+} from "../lib/chapterOpenState";
 import { documentTitle } from "../lib/frontmatter";
 import { parseScript } from "../lib/scriptBlocks";
 import { buildScriptList, countScriptWords, type ScriptListData } from "../lib/scriptList";
@@ -37,6 +43,23 @@ export function ScriptListView({
   const [data, setData] = useState<ScriptListData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const storageKey = chapterOpenStorageKey(workspace, "script");
+  const [collapsedChapters, setCollapsedChapters] = useState<Set<string>>(() =>
+    readCollapsedChapters(localStorage, chapterOpenStorageKey(workspace, "script")),
+  );
+
+  useEffect(() => {
+    setCollapsedChapters(readCollapsedChapters(localStorage, storageKey));
+  }, [storageKey]);
+
+  const toggleChapter = useCallback(
+    (chapter: string) => {
+      const next = toggleCollapsedChapter(collapsedChapters, chapter);
+      writeCollapsedChapters(localStorage, storageKey, next);
+      setCollapsedChapters(next);
+    },
+    [collapsedChapters, storageKey],
+  );
 
   useEffect(() => {
     if (active) resetStatus();
@@ -164,17 +187,29 @@ export function ScriptListView({
                 (total, row) => total + row.decisions,
                 0,
               );
+              const open = !collapsedChapters.has(chapter.chapter);
               return (
                 <section className="list-section script-list__chapter" key={chapter.chapter}>
                   <div className="list-section__head">
-                    <h2 className="list-section__title">
-                      {chapter.chapter === "sin"
-                        ? t.map.noChapter
-                        : `${t.map.chapter} ${chapter.chapter}`}
-                    </h2>
-                    <span className="list-section__count">
-                      {t.scriptList.chapterSummary(chapter.rows.length, chapterDecisions)}
-                    </span>
+                    <button
+                      type="button"
+                      className="script-list__chapter-toggle"
+                      aria-expanded={open}
+                      onClick={() => toggleChapter(chapter.chapter)}
+                    >
+                      <ChevronDown
+                        className={`chapter__chev${open ? " chapter__chev--open" : ""}`}
+                        size={14}
+                      />
+                      <span className="list-section__title">
+                        {chapter.chapter === "sin"
+                          ? t.map.noChapter
+                          : `${t.map.chapter} ${chapter.chapter}`}
+                      </span>
+                      <span className="list-section__count">
+                        {t.scriptList.chapterSummary(chapter.rows.length, chapterDecisions)}
+                      </span>
+                    </button>
                     {chapter.missing > 0 && (
                       <button
                         type="button"
@@ -187,7 +222,8 @@ export function ScriptListView({
                     )}
                   </div>
 
-                  {chapter.rows.length === 0 ? (
+                  {open &&
+                    (chapter.rows.length === 0 ? (
                     <div className="list-section__empty">{t.scriptList.emptyChapter}</div>
                   ) : (
                     <div className="file-list">
@@ -217,7 +253,7 @@ export function ScriptListView({
                         </button>
                       ))}
                     </div>
-                  )}
+                    ))}
                 </section>
               );
             })}
