@@ -126,10 +126,11 @@ export function createMcpServer(fs: NodeWorkspaceFileSystem): McpServer {
       chapter: z.string().min(1).optional(),
       location: z.string().min(1).optional(),
       character: z.string().min(1).optional().describe("Id de personaje; deja escenas con diálogo suyo."),
+      fields: z.array(z.string()).max(60).optional().describe("Campos de la fila a devolver; id siempre se incluye."),
     },
     annotations: readOnly,
-  }, async ({ chapter, location, character }) => {
-    try { return toolResult(await workspace.getSceneMatrix({ chapter, location, character })); }
+  }, async ({ chapter, location, character, fields }) => {
+    try { return toolResult(await workspace.getSceneMatrix({ chapter, location, character }, { fields })); }
     catch (error) { return errorResult(error); }
   });
 
@@ -140,10 +141,13 @@ export function createMcpServer(fs: NodeWorkspaceFileSystem): McpServer {
       characterId: z.string().min(1),
       chapter: z.string().min(1).optional(),
       sceneId: z.string().min(1).optional(),
+      limit: z.number().int().min(1).max(500).default(100).describe("Filas por página."),
+      offset: z.number().int().min(0).default(0).describe("Filas a saltear."),
+      contextChars: z.number().int().min(0).max(2000).default(240).describe("Tope de texto para el bloque anterior/siguiente; 0 lo omite."),
     },
     annotations: readOnly,
-  }, async ({ characterId, chapter, sceneId }) => {
-    try { return toolResult(await workspace.listDialogueRows({ characterId, chapter, sceneId })); }
+  }, async ({ characterId, chapter, sceneId, limit, offset, contextChars }) => {
+    try { return toolResult(await workspace.listDialogueRows({ characterId, chapter, sceneId }, { limit, offset, contextChars })); }
     catch (error) { return errorResult(error); }
   });
 
@@ -164,10 +168,11 @@ export function createMcpServer(fs: NodeWorkspaceFileSystem): McpServer {
     description: "Arma un único Markdown de lectura con biblia, voces, documento de diálogo, matrices y chequeos. Nunca escribe el vault.",
     inputSchema: {
       chapters: z.array(z.string().min(1)).max(99).optional(),
+      maxChars: z.number().int().min(1_000).max(400_000).default(120_000).describe("Presupuesto del Markdown devuelto."),
     },
     annotations: readOnly,
-  }, async ({ chapters }) => {
-    try { return toolResult(await workspace.exportContextPacket(chapters)); }
+  }, async ({ chapters, maxChars }) => {
+    try { return toolResult(await workspace.exportContextPacket(chapters, maxChars)); }
     catch (error) { return errorResult(error); }
   });
 

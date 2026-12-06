@@ -14,12 +14,12 @@ export type MatrixCacheEntry = {
 };
 
 type MatrixCachePayload = {
-  version: 1;
+  version: 2;
   updatedAt: string;
   scripts: Record<string, MatrixCacheEntry>;
 };
 
-const CACHE_VERSION = 1 as const;
+const CACHE_VERSION = 2 as const; // bump when MatrixScriptParse semantics change
 
 async function metaDirectory(root: string): Promise<string> {
   for (const name of [WORKSPACE_META_DIR, LEGACY_WORKSPACE_META_DIR]) {

@@ -30,6 +30,7 @@ import {
   matrixSceneValues,
   parseMatrixScript,
   type MatrixCheck,
+  type MatrixBlockRef,
   type MatrixDialogueFilters,
   type MatrixIndex,
   type MatrixMediaInput,
@@ -85,6 +86,13 @@ function compactIssues(issues: ProjectValidationReport["issues"]) {
     ...(block !== undefined ? { block } : {}),
     message,
   }));
+}
+
+function trimBlockRef(ref: MatrixBlockRef | null, limit: number): MatrixBlockRef | null {
+  if (!ref) return null;
+  if (limit <= 0) return { ...ref, text: "" };
+  const text = ref.text.length > limit ? `${ref.text.slice(0, Math.max(0, limit - 1))}…` : ref.text;
+  return { ...ref, text };
 }
 
 function activityMetadata(entry: ActivityEntry | null, mtimeMs: number) {
@@ -730,7 +738,10 @@ export class WorkspaceService {
     return { index, revision: projectRevision(revisionEntries) };
   }
 
-  async getSceneMatrix(filters: MatrixSceneFilters = {}): Promise<Record<string, unknown>> {
+  async getSceneMatrix(
+    filters: MatrixSceneFilters = {},
+    options: { fields?: string[] } = {},
+  ): Promise<Record<string, unknown>> {
     const { index, revision } = await this.matrixData();
     const scenes = filterMatrixScenes(index, filters);
     const filtered = Boolean(filters.chapter || filters.location || filters.character);
@@ -738,20 +749,45 @@ export class WorkspaceService {
     const checks: MatrixCheck[] = filtered
       ? index.checks.filter((check) => !check.sceneId || sceneIds.has(check.sceneId))
       : index.checks;
+    const fields = [...new Set((options.fields ?? []).map((field) => field.trim()).filter(Boolean))];
+    const known = new Set<string>(index.scenes.flatMap((scene) => Object.keys(scene)));
+    const unknownFields = fields.filter((field) => !known.has(field)).sort();
+    const projected = fields.length === 0
+      ? scenes
+      : scenes.map((scene) => {
+          const output: Record<string, unknown> = { id: scene.id };
+          for (const field of fields) {
+            if (known.has(field)) output[field] = (scene as unknown as Record<string, unknown>)[field];
+          }
+          return output;
+        });
     return {
       revision,
-      count: scenes.length,
-      scenes,
+      count: projected.length,
+      scenes: projected,
+      ...(fields.length > 0 ? { fields } : {}),
+      ...(unknownFields.length > 0 ? { unknownFields } : {}),
       checkCount: checks.length,
       checks,
     };
   }
 
-  async listDialogueRows(filters: MatrixDialogueFilters): Promise<Record<string, unknown>> {
+  async listDialogueRows(
+    filters: MatrixDialogueFilters,
+    options: { limit?: number; offset?: number; contextChars?: number } = {},
+  ): Promise<Record<string, unknown>> {
     const { index, revision } = await this.matrixData();
-    const rows = filterMatrixDialogue(index, filters);
+    const all = filterMatrixDialogue(index, filters);
+    const limit = Math.max(1, Math.min(500, Math.trunc(options.limit ?? 100)));
+    const offset = Math.max(0, Math.trunc(options.offset ?? 0));
+    const contextChars = Math.max(0, Math.min(2000, Math.trunc(options.contextChars ?? 240)));
+    const rows = all.slice(offset, offset + limit).map((row) => ({
+      ...row,
+      previous: trimBlockRef(row.previous, contextChars),
+      next: trimBlockRef(row.next, contextChars),
+    }));
     const speakers = new Map<string, { speaker: string; count: number; characterIds: string[]; match: string }>();
-    for (const row of rows) {
+    for (const row of all) {
       const current = speakers.get(row.speaker) ?? {
         speaker: row.speaker,
         count: 0,
@@ -765,13 +801,18 @@ export class WorkspaceService {
       revision,
       characterId: filters.characterId,
       count: rows.length,
+      total: all.length,
+      offset,
+      limit,
+      contextChars,
+      truncated: offset + rows.length < all.length,
       rows,
       speakers: [...speakers.values()].sort(
         (a, b) => b.count - a.count || a.speaker.localeCompare(b.speaker),
       ),
       ambiguousSpeakers: [...speakers.values()].filter((entry) => entry.match === "ambiguous"),
       unmatchedNotes: (() => {
-        const matched = new Set(rows.flatMap((row) => row.notes.map((note) => note.id)));
+        const matched = new Set(all.flatMap((row) => row.notes.map((note) => note.id)));
         const chapterScenes = new Set(
           index.scenes
             .filter((scene) => !filters.chapter || scene.chapter === filters.chapter)
@@ -809,7 +850,10 @@ export class WorkspaceService {
     return { revision, ...ledger, availableVariables: index.variables };
   }
 
-  async exportContextPacket(chapters?: string[]): Promise<Record<string, unknown>> {
+  async exportContextPacket(
+    chapters?: string[],
+    maxChars = 120_000,
+  ): Promise<Record<string, unknown>> {
     const { index, revision } = await this.matrixData();
     const schemas = await this.schemas();
     const documents = await this.markdownDocuments();
@@ -847,17 +891,24 @@ export class WorkspaceService {
       }
     }
 
-    const markdown = contextPacketMarkdown(index, {
+    const full = contextPacketMarkdown(index, {
       chapters,
       bibleSections,
       voices,
       documents: dialogueDocuments,
     });
+    const limit = Math.max(1_000, Math.min(400_000, Math.trunc(maxChars)));
+    const truncated = full.length > limit;
+    const markdown = truncated
+      ? `${full.slice(0, Math.max(0, limit - 32)).trimEnd()}\n\n… (packet truncated)`
+      : full;
     return {
       revision,
       chapters: chapters ?? [],
       format: "markdown",
-      bytes: markdown.length,
+      chars: markdown.length,
+      maxChars: limit,
+      truncated,
       markdown,
     };
   }

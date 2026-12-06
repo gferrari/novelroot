@@ -90,7 +90,7 @@ beforeAll(async () => {
   await write("cast/will.md", "---\nid: will\ntype: character\nname: Will\n---\n\n# Will\n");
   await write("locations/casa.md", "---\nid: casa\ntype: location\nname: Casa\n---\n\n# Casa\n");
   await write("notes/note-a.md", "---\nid: note-a\ntype: note\ntitle: Confusión\ntarget: script/a.md\nstatus: open\nanchorLine: 3\nanchorText: \"No sé dónde estoy.\"\n---\n\n# Confusión\n\n## Note\n\nRevisar la voz.\n");
-  await write("documents/dialogo.md", "---\nid: dialogo\ntype: document\ntitle: \"Diálogo\"\n---\n\n# Diálogo\n\n## Document\n\nFórmula de voz.\n");
+  await write("documents/dialogo.md", `---\nid: dialogo\ntype: document\ntitle: "Diálogo"\n---\n\n# Diálogo\n\n## Document\n\nFórmula de voz. ${"relleno ".repeat(300)}\n`);
   await write("media/index.json", MEDIA);
 
   const transport = new StdioClientTransport({
@@ -132,6 +132,13 @@ describe("MCP matrix tools", () => {
 
     const chapterTwo = await call("get_scene_matrix", { chapter: "2" });
     expect((chapterTwo.scenes as { id: string }[]).map((scene) => scene.id)).toEqual(["b"]);
+
+    const projected = await call("get_scene_matrix", { fields: ["title", "location", "nope"] });
+    expect(projected.scenes).toEqual([
+      { id: "a", title: "1. Uno", location: "Casa" },
+      { id: "b", title: "2. Dos", location: "Faro" },
+    ]);
+    expect(projected.unknownFields).toEqual(["nope"]);
   });
 
   it("list_dialogue_rows resolves speakers without inventing ids and crosses anchored notes", async () => {
@@ -163,6 +170,16 @@ describe("MCP matrix tools", () => {
 
     const wrongChapter = await call("list_dialogue_rows", { characterId: "lyra-replica", chapter: "2" });
     expect(wrongChapter.count).toBe(0);
+
+    const trimmed = await call("list_dialogue_rows", { characterId: "lyra-replica", contextChars: 5 });
+    const trimmedRow = (trimmed.rows as { next: { text: string } }[])[0];
+    expect(trimmedRow.next.text.length).toBeLessThanOrEqual(5);
+
+    const noContext = await call("list_dialogue_rows", { characterId: "lyra-replica", contextChars: 0 });
+    expect((noContext.rows as { next: { text: string } }[])[0].next.text).toBe("");
+
+    const page = await call("list_dialogue_rows", { characterId: "lyra-replica", limit: 1, offset: 1 });
+    expect(page).toMatchObject({ count: 0, total: 1, offset: 1, limit: 1, truncated: false });
   });
 
   it("get_state_ledger follows real [set] values and reports untracked variables", async () => {
@@ -198,6 +215,10 @@ describe("MCP matrix tools", () => {
     expect(markdown).not.toContain("Vamos.");
     expect(markdown).toContain("Fórmula de voz.");
     expect(await fs.readFile(path.join(root, "structure/a.md"), "utf8")).toBe(before);
+
+    const capped = await call("export_context_packet", { chapters: ["1"], maxChars: 1_000 });
+    expect(capped.truncated).toBe(true);
+    expect(String(capped.markdown).length).toBeLessThanOrEqual(1_000);
   });
 
   it("persists only the disposable script cache under .novelroot", async () => {

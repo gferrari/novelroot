@@ -156,13 +156,15 @@ El cliente debe soportar transporte stdio. No uses una URL ni un puerto.
   literalmente, sin interpretar `$&`, `$1`, ``$` ``, `$'` ni `$$`.
 - `archive_entity`: mueve la entidad a `_archivo/<timestamp>/<ruta-relativa>`. Nunca la borra.
 - `get_scene_matrix`: una fila por escena en orden de capítulo/título con ficha, locación, guion,
-  conteos y chequeos derivados; filtra por `chapter`, `location` o `character`.
+  conteos y chequeos derivados; filtra por `chapter`, `location` o `character` y proyecta con `fields`.
 - `list_dialogue_rows`: intervenciones de un `characterId` con escena, bloque, línea, texto, bloque
-  anterior/siguiente y notas ancladas que la cruzan; filtra por `chapter` o `sceneId`.
+  anterior/siguiente y notas ancladas que la cruzan; filtra por `chapter` o `sceneId` y pagina con
+  `limit`/`offset`; `contextChars` recorta el bloque anterior/siguiente.
 - `get_state_ledger`: evolución de una variable `[set]` escena por escena (inicio, sets, final). Si el
   workspace no la trackea de forma consistente, lo informa y no inventa estados.
 - `export_context_packet`: arma un único Markdown de lectura con biblia, voces, documento de diálogo,
-  matrices y chequeos para auditar en un modelo de contexto grande. Nunca escribe el vault.
+  matrices y chequeos para auditar en un modelo de contexto grande; `maxChars` limita la salida.
+  Nunca escribe el vault.
 
 Las rutas son relativas al workspace, por ejemplo `structure/e1_4.md`. El tipo determina la carpeta
 válida y el schema. No se expone escritura arbitraria de bytes.
