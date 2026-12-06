@@ -290,20 +290,15 @@ export type MatrixBuildInput = {
   media?: readonly MatrixMediaInput[];
 };
 
-const CONTEXT_LIMIT = 500;
+const CHAPTER_INFINITY = Number.POSITIVE_INFINITY;
 
 type KnownState = { type: string; value: RuntimeValue };
 
-function clip(text: string, limit = CONTEXT_LIMIT): string {
-  const clean = text.replace(/\r\n?/g, "\n");
-  return clean.length > limit ? `${clean.slice(0, limit - 1)}…` : clean;
-}
-
 function chapterRank(value: string): number {
   const trimmed = value.trim();
-  if (!trimmed) return Number.POSITIVE_INFINITY;
+  if (!trimmed) return CHAPTER_INFINITY;
   const number = Number(trimmed);
-  return Number.isFinite(number) ? number : Number.POSITIVE_INFINITY;
+  return Number.isFinite(number) ? number : CHAPTER_INFINITY;
 }
 
 /** Same reading order as `list_workspace` sceneOrder: chapter, title, id. */
@@ -345,26 +340,26 @@ function blockLineSpans(document: ScriptDocument): { start: number; end: number 
 function blockRef(block: ScriptBlock, blockIndex: number): MatrixBlockRef {
   switch (block.type) {
     case "dialogue":
-      return { blockIndex, type: block.type, speaker: block.speaker, text: clip(block.text) };
+      return { blockIndex, type: block.type, speaker: block.speaker, text: block.text };
     case "narration":
-      return { blockIndex, type: block.type, text: clip(block.text) };
+      return { blockIndex, type: block.type, text: block.text };
     case "background":
     case "sound":
     case "transition":
     case "effect":
-      return { blockIndex, type: block.type, text: clip(block.value) };
+      return { blockIndex, type: block.type, text: block.value };
     case "choice":
-      return { blockIndex, type: block.type, text: clip(block.text) };
+      return { blockIndex, type: block.type, text: block.text };
     case "jump":
-      return { blockIndex, type: block.type, text: clip(block.target ?? "") };
+      return { blockIndex, type: block.type, text: block.target ?? "" };
     case "set":
       return {
         blockIndex,
         type: block.type,
-        text: clip(`${block.variable} ${block.operator} ${block.value}`.trim()),
+        text: `${block.variable} ${block.operator} ${block.value}`.trim(),
       };
     case "unknown":
-      return { blockIndex, type: block.type, text: clip(block.text) };
+      return { blockIndex, type: block.type, text: block.text };
   }
 }
 
