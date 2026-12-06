@@ -144,3 +144,37 @@ export async function probeDesktopSync(
   const { ftpProbe } = await import("./ftpStore");
   return ftpProbe(config.remote);
 }
+
+export type RemoteManifestStatus = {
+  exists: boolean;
+  /** Files in the server manifest; null when there is no manifest to count. */
+  fileCount: number | null;
+};
+
+/**
+ * Asks the server for its manifest. The count only ever comes from that
+ * manifest — never from the locally saved state — so a missing
+ * `manifest.json` reports `{ exists: false, fileCount: null }` ("sin
+ * sincronizar") instead of a stale total. Connecting also validates the
+ * base folder: a missing absolute root fails here with the clear
+ * missing-base message instead of opening the wrong directory.
+ */
+export async function checkRemoteManifest(workspace: string): Promise<RemoteManifestStatus> {
+  const config = await loadSyncConfig(workspace);
+  if (!config.remote.host.trim() || !config.remote.root.trim()) {
+    return { exists: false, fileCount: null };
+  }
+  await ftpOpen(config.remote);
+  try {
+    const store = new DesktopFtpStore(config.remote);
+    const entry = await store.stat(MANIFEST_PATH);
+    if (!entry) return { exists: false, fileCount: null };
+    const manifest = parseManifest(new TextDecoder().decode(await store.read(MANIFEST_PATH)));
+    if (manifest.workspaceId !== config.workspaceId) {
+      return { exists: false, fileCount: null };
+    }
+    return { exists: true, fileCount: Object.keys(manifest.files).length };
+  } finally {
+    await ftpClose().catch(() => undefined);
+  }
+}

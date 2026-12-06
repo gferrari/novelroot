@@ -127,18 +127,86 @@ fn config_path(workspace: &Path) -> PathBuf {
     meta_dir(workspace).join(CONFIG_FILE)
 }
 
-fn normalize_root(root: &str) -> String {
-    let value = root.replace('\\', "/");
-    let trimmed = value.trim().trim_matches('/');
-    if trimmed.is_empty() {
-        "/".into()
+pub const BASE_FOLDER_MISSING: &str =
+    "La carpeta base no existe en el servidor. Revisá la ruta.";
+
+/// Where the configured root points once FTP login has landed in the
+/// account's home directory. A path without a leading slash stays relative
+/// to that home (`_novelroot/x` under e.g. `public_html/`); a leading slash
+/// is absolute from the server root and must already exist.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum RootTarget {
+    Home,
+    Relative(String),
+    Absolute(String),
+}
+
+fn resolve_root(root: &str) -> RootTarget {
+    let value = root.trim().replace('\\', "/");
+    let absolute = value.starts_with('/');
+    let mut segments: Vec<&str> = Vec::new();
+    for segment in value.split('/') {
+        match segment {
+            "" | "." => {}
+            ".." => {
+                if matches!(segments.last(), Some(last) if *last != "..") {
+                    segments.pop();
+                } else if !absolute {
+                    segments.push("..");
+                }
+            }
+            other => segments.push(other),
+        }
+    }
+    if segments.is_empty() {
+        RootTarget::Home
+    } else if absolute {
+        RootTarget::Absolute(format!("/{}", segments.join("/")))
     } else {
-        format!("/{trimmed}")
+        RootTarget::Relative(segments.join("/"))
+    }
+}
+
+/// Test-CWDs into the base folder so a sync never silently runs in the login
+/// home or the server root. Relative roots are created under the login home
+/// on first use (the app manages its folder); absolute roots are validated
+/// as-is and rejected with a clear message when missing.
+fn enter_base_folder(ftp: &mut impl FtpOps, root: &RootTarget) -> Result<(), String> {
+    match root {
+        RootTarget::Home => Ok(()),
+        RootTarget::Absolute(path) => ftp
+            .x_cd(path)
+            .map_err(|_| BASE_FOLDER_MISSING.to_string()),
+        RootTarget::Relative(path) => {
+            if ftp.x_cd(path).is_ok() {
+                return Ok(());
+            }
+            ensure_dirs(ftp, path)?;
+            ftp.x_cd(path)
+                .map_err(|_| BASE_FOLDER_MISSING.to_string())
+        }
     }
 }
 
 fn normalize_path(path: &str) -> String {
     path.replace('\\', "/").trim_matches('/').to_string()
+}
+
+/// Older builds auto-generated the remote root as `/_novelroot/<slug>` and
+/// created that folder under the login home, so the saved absolute form
+/// pointed at the wrong place on servers whose root is not the home. Only
+/// that exact app-generated shape is migrated to the relative form; any
+/// other absolute path stays untouched and is validated as-is on connect.
+fn normalize_legacy_automatic_root(root: &str) -> String {
+    let trimmed = root.trim().replace('\\', "/");
+    let trimmed = trimmed.trim_end_matches('/');
+    let Some(slug) = trimmed.strip_prefix("/_novelroot/") else {
+        return root.to_string();
+    };
+    if slug.is_empty() || slug.contains('/') || slug == ".." {
+        return root.to_string();
+    }
+    format!("_novelroot/{slug}")
 }
 
 fn default_config(_workspace: &Path) -> SyncConfigFile {
@@ -173,6 +241,7 @@ fn read_config(workspace: &Path) -> Result<SyncConfigFile, String> {
     if config.remote.port == 0 {
         config.remote.port = 21;
     }
+    config.remote.root = normalize_legacy_automatic_root(&config.remote.root);
     Ok(config)
 }
 
@@ -186,6 +255,7 @@ fn write_config(workspace: &Path, mut config: SyncConfigFile) -> Result<SyncConf
     if config.remote.port == 0 {
         config.remote.port = 21;
     }
+    config.remote.root = normalize_legacy_automatic_root(&config.remote.root);
     config.v = 1;
     let dir = meta_dir(workspace);
     std::fs::create_dir_all(&dir).map_err(|error| format!("No se pudo crear .novelroot: {error}"))?;
@@ -343,7 +413,7 @@ fn connect(config: &FtpRemoteConfig) -> Result<Inner, String> {
         .ok_or_else(|| format!("No se pudo resolver {}.", config.host))?;
     let timeout = Duration::from_millis(config.timeout_ms.max(10_000));
     let password = password_for(config)?;
-    let root = normalize_root(&config.root);
+    let root = resolve_root(&config.root);
 
     let mut inner = match config.secure.as_str() {
         "implicit" => {
@@ -384,11 +454,7 @@ fn connect(config: &FtpRemoteConfig) -> Result<Inner, String> {
             .map_err(|error| format!("Usuario o contraseña FTP incorrectos: {error}"))?;
         let _ = ftp.x_transfer_type(suppaftp::types::FileType::Binary);
         ftp.x_set_mode(suppaftp::Mode::Passive);
-        if root != "/" && ftp.x_cd(&root).is_err() {
-            ensure_dirs(ftp, root.trim_matches('/'))?;
-            ftp.x_cd(&root)
-                .map_err(|error| format!("No se pudo entrar a la carpeta {root}: {error}"))?;
-        }
+        enter_base_folder(ftp, &root)?;
     });
 
     Ok(inner)
@@ -833,5 +899,199 @@ pub async fn sync_ftp_mkdir(config: FtpRemoteConfig, path: String) -> Result<(),
 #[tauri::command]
 pub async fn sync_ftp_list(config: FtpRemoteConfig, path: String) -> Result<Vec<RemoteEntry>, String> {
     blocking(move || sync_ftp_list_blocking(config, path)).await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn resolve_root_keeps_relative_paths_relative_to_the_login_home() {
+        assert_eq!(resolve_root(""), RootTarget::Home);
+        assert_eq!(resolve_root("  /  "), RootTarget::Home);
+        assert_eq!(
+            resolve_root("_novelroot"),
+            RootTarget::Relative("_novelroot".into())
+        );
+        assert_eq!(
+            resolve_root("_novelroot/mi-proyecto/"),
+            RootTarget::Relative("_novelroot/mi-proyecto".into())
+        );
+        assert_eq!(
+            resolve_root("./_novelroot//mi-proyecto"),
+            RootTarget::Relative("_novelroot/mi-proyecto".into())
+        );
+        assert_eq!(
+            resolve_root("public_html\\_novelroot\\mi-proyecto"),
+            RootTarget::Relative("public_html/_novelroot/mi-proyecto".into())
+        );
+        assert_eq!(
+            resolve_root("../_novelroot"),
+            RootTarget::Relative("../_novelroot".into())
+        );
+    }
+
+    #[test]
+    fn legacy_automatic_root_migrates_to_relative() {
+        assert_eq!(
+            normalize_legacy_automatic_root("/_novelroot/mi-proyecto"),
+            "_novelroot/mi-proyecto"
+        );
+        assert_eq!(
+            normalize_legacy_automatic_root("/_novelroot/mi-proyecto/"),
+            "_novelroot/mi-proyecto"
+        );
+        // A bare absolute typed by hand is not the app-generated shape.
+        assert_eq!(normalize_legacy_automatic_root("/_novelroot"), "/_novelroot");
+        assert_eq!(
+            normalize_legacy_automatic_root("/public_html/_novelroot/mi-proyecto"),
+            "/public_html/_novelroot/mi-proyecto"
+        );
+        assert_eq!(
+            normalize_legacy_automatic_root("_novelroot/mi-proyecto"),
+            "_novelroot/mi-proyecto"
+        );
+    }
+
+    #[test]
+    fn resolve_root_keeps_absolute_paths_absolute() {
+        assert_eq!(
+            resolve_root("/_novelroot"),
+            RootTarget::Absolute("/_novelroot".into())
+        );
+        assert_eq!(
+            resolve_root("/public_html/_novelroot/mi-proyecto/"),
+            RootTarget::Absolute("/public_html/_novelroot/mi-proyecto".into())
+        );
+        assert_eq!(
+            resolve_root("/public_html/../_novelroot"),
+            RootTarget::Absolute("/_novelroot".into())
+        );
+    }
+
+    /// Login home is `public_html`; only that folder exists at first.
+    struct FakeFtp {
+        existing: Vec<String>,
+        cwd: String,
+        mkdirs: Vec<String>,
+    }
+
+    impl FakeFtp {
+        fn new() -> Self {
+            Self {
+                existing: vec!["public_html".into()],
+                cwd: "public_html".into(),
+                mkdirs: Vec::new(),
+            }
+        }
+
+        fn resolve(&self, path: &str) -> String {
+            let trimmed = path.trim_matches('/');
+            if path.starts_with('/') {
+                trimmed.to_string()
+            } else if trimmed.is_empty() || trimmed == "." {
+                self.cwd.clone()
+            } else {
+                format!("{}/{}", self.cwd, trimmed)
+            }
+        }
+    }
+
+    impl FtpOps for FakeFtp {
+        fn x_cd(&mut self, path: &str) -> Result<(), String> {
+            let target = self.resolve(path);
+            if self.existing.iter().any(|dir| dir == &target) {
+                self.cwd = target;
+                Ok(())
+            } else {
+                Err("550 Failed to change directory".into())
+            }
+        }
+        fn x_login(&mut self, _user: &str, _password: &str) -> Result<(), String> {
+            Ok(())
+        }
+        fn x_mkdir(&mut self, path: &str) -> Result<(), String> {
+            let target = self.resolve(path);
+            self.mkdirs.push(target.clone());
+            if !self.existing.contains(&target) {
+                self.existing.push(target);
+            }
+            Ok(())
+        }
+        fn x_size(&mut self, _path: &str) -> Result<u64, String> {
+            Err("not implemented".into())
+        }
+        fn x_mdtm(&mut self, _path: &str) -> Result<u64, String> {
+            Err("not implemented".into())
+        }
+        fn x_retr(&mut self, _path: &str) -> Result<Vec<u8>, String> {
+            Err("not implemented".into())
+        }
+        fn x_put(&mut self, _path: &str, _data: &[u8]) -> Result<u64, String> {
+            Err("not implemented".into())
+        }
+        fn x_rename(&mut self, _from: &str, _to: &str) -> Result<(), String> {
+            Err("not implemented".into())
+        }
+        fn x_remove(&mut self, _path: &str) -> Result<(), String> {
+            Err("not implemented".into())
+        }
+        fn x_mlsd(&mut self, _path: Option<&str>) -> Result<Vec<String>, String> {
+            Ok(Vec::new())
+        }
+        fn x_list(&mut self, _path: Option<&str>) -> Result<Vec<String>, String> {
+            Ok(Vec::new())
+        }
+        fn x_transfer_type(
+            &mut self,
+            _kind: suppaftp::types::FileType,
+        ) -> Result<(), String> {
+            Ok(())
+        }
+        fn x_set_mode(&mut self, _mode: suppaftp::Mode) {}
+    }
+
+    #[test]
+    fn missing_absolute_base_fails_without_creating_anything() {
+        let mut ftp = FakeFtp::new();
+        let root = resolve_root("/_novelroot");
+        let error = enter_base_folder(&mut ftp, &root).expect_err("must cut");
+        assert_eq!(error, BASE_FOLDER_MISSING);
+        assert!(ftp.mkdirs.is_empty());
+        assert_eq!(ftp.cwd, "public_html");
+    }
+
+    #[test]
+    fn relative_base_is_created_under_the_login_home() {
+        let mut ftp = FakeFtp::new();
+        let root = resolve_root("_novelroot/mi-proyecto");
+        enter_base_folder(&mut ftp, &root).expect("relative base must be created");
+        assert_eq!(ftp.cwd, "public_html/_novelroot/mi-proyecto");
+        assert_eq!(
+            ftp.mkdirs,
+            vec![
+                "public_html/_novelroot".to_string(),
+                "public_html/_novelroot/mi-proyecto".to_string(),
+            ]
+        );
+    }
+
+    #[test]
+    fn existing_absolute_base_is_entered_without_creating() {
+        let mut ftp = FakeFtp::new();
+        ftp.existing.push("public_html/_novelroot".into());
+        let root = resolve_root("/public_html/_novelroot");
+        enter_base_folder(&mut ftp, &root).expect("existing absolute base must open");
+        assert_eq!(ftp.cwd, "public_html/_novelroot");
+        assert!(ftp.mkdirs.is_empty());
+    }
+
+    #[test]
+    fn home_root_needs_no_cd() {
+        let mut ftp = FakeFtp::new();
+        enter_base_folder(&mut ftp, &resolve_root("")).expect("home stays home");
+        assert_eq!(ftp.cwd, "public_html");
+        assert!(ftp.mkdirs.is_empty());
+    }
 }
 

@@ -15,6 +15,7 @@ import { createPortal } from "react-dom";
 import { useI18n } from "../../i18n/useI18n";
 import type { PluginWidgetProps } from "../types";
 import {
+  checkRemoteManifest,
   loadSyncConfig,
   probeDesktopSync,
   runDesktopSync,
@@ -24,6 +25,7 @@ import {
   secretImportNetrc,
   saveSyncConfig,
   type ProbeCheck,
+  type RemoteManifestStatus,
   type SyncConfigFile,
 } from "../../lib/sync";
 import type { SyncProgress } from "../../lib/sync/engine";
@@ -42,6 +44,7 @@ export function SyncWidget({ workspace }: PluginWidgetProps) {
   const [progress, setProgress] = useState("");
   const [liveOps, setLiveOps] = useState<string[]>([]);
   const [checks, setChecks] = useState<ProbeCheck[] | null>(null);
+  const [remoteManifestStatus, setRemoteManifestStatus] = useState<RemoteManifestStatus | null>(null);
   const [report, setReport] = useState<SyncReport | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -52,18 +55,28 @@ export function SyncWidget({ workspace }: PluginWidgetProps) {
     setMessage(null);
     setReport(null);
     setChecks(null);
+    setRemoteManifestStatus(null);
     void loadWorkspaceName(workspace).then(setProjectName);
     void loadSyncConfig(workspace)
       .then(async (next) => {
         setConfig(next);
         setHasSecret(await secretHas(next.remote.secretRef, next.remote.host).catch(() => false));
+        if (next.remote.host.trim()) {
+          // Ask the server for its manifest; never derive a file count from
+          // the locally saved state. A failed check keeps the local date.
+          void checkRemoteManifest(workspace)
+            .then(setRemoteManifestStatus)
+            .catch(() => setRemoteManifestStatus(null));
+        }
       })
       .catch((reason: unknown) => setError(reason instanceof Error ? reason.message : String(reason)));
   }, [open, workspace]);
 
+  // Relative to the FTP login home: the native store resolves it from wherever
+  // login lands (e.g. public_html/_novelroot/<slug>) and creates it there.
   const automaticRoot =
     config?.remote.root?.trim() ||
-    `/_novelroot/${slugify(projectName || workspace.split(/[\\/]/).pop() || "proyecto")}`;
+    `_novelroot/${slugify(projectName || workspace.split(/[\\/]/).pop() || "proyecto")}`;
   const configured = Boolean(config?.remote.host.trim());
   const conflicts = report?.conflicts.length ?? 0;
 
@@ -128,6 +141,9 @@ export function SyncWidget({ workspace }: PluginWidgetProps) {
       const result = await probeDesktopSync(next);
       setChecks(result);
       setMessage(result.every((check) => check.ok) ? t.plugins.sync.probeOk : t.plugins.sync.probeFail);
+      void checkRemoteManifest(workspace)
+        .then(setRemoteManifestStatus)
+        .catch(() => setRemoteManifestStatus(null));
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : String(reason));
     } finally {
@@ -158,6 +174,10 @@ export function SyncWidget({ workspace }: PluginWidgetProps) {
       );
       setConfig(result.config);
       setReport(result.report);
+      setRemoteManifestStatus({
+        exists: true,
+        fileCount: Object.keys(result.manifest.files).length,
+      });
       setMessage(
         result.report.ok
           ? result.report.operations.length === 0
@@ -237,15 +257,34 @@ export function SyncWidget({ workspace }: PluginWidgetProps) {
                   <div className="sync-status">
                     <span className={`statusbar__dot statusbar__dot--${configured ? "ok" : "dirty"}`} />
                     <strong>{configured ? t.plugins.sync.connected : t.plugins.sync.notConfigured}</strong>
-                    <span>
-                      {t.plugins.sync.last}:{" "}
-                      {config?.lastSyncAt
-                        ? new Intl.DateTimeFormat(undefined, {
-                            dateStyle: "medium",
-                            timeStyle: "short",
-                          }).format(new Date(config.lastSyncAt))
-                        : t.plugins.sync.never}
-                    </span>
+                    {remoteManifestStatus ? (
+                      remoteManifestStatus.exists && remoteManifestStatus.fileCount !== null ? (
+                        <>
+                          <span>{t.list.fileCount(remoteManifestStatus.fileCount)}</span>
+                          <span>
+                            {t.plugins.sync.last}:{" "}
+                            {config?.lastSyncAt
+                              ? new Intl.DateTimeFormat(undefined, {
+                                  dateStyle: "medium",
+                                  timeStyle: "short",
+                                }).format(new Date(config.lastSyncAt))
+                              : t.plugins.sync.never}
+                          </span>
+                        </>
+                      ) : (
+                        <span>{t.plugins.sync.unsynced}</span>
+                      )
+                    ) : (
+                      <span>
+                        {t.plugins.sync.last}:{" "}
+                        {config?.lastSyncAt
+                          ? new Intl.DateTimeFormat(undefined, {
+                              dateStyle: "medium",
+                              timeStyle: "short",
+                            }).format(new Date(config.lastSyncAt))
+                          : t.plugins.sync.never}
+                      </span>
+                    )}
                   </div>
 
                   {!config ? (

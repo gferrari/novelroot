@@ -19,6 +19,40 @@ const EXCLUDED_DIRS = new Set([
 
 const EXCLUDED_FILES = new Set([".htaccess"]);
 
+/** Shown when the configured FTP base folder cannot be entered. */
+export const BASE_FOLDER_MISSING_MESSAGE =
+  "La carpeta base no existe en el servidor. Revisá la ruta.";
+
+export type FtpRootTarget =
+  | { kind: "home" }
+  | { kind: "relative"; path: string }
+  | { kind: "absolute"; path: string };
+
+/**
+ * Resolves a configured FTP root the same way the native store does: after
+ * login the session stands in the account home, so a path without a leading
+ * slash (`_novelroot/x`) is relative to that home and a leading slash is
+ * absolute from the server root.
+ */
+export function resolveFtpRoot(root: string): FtpRootTarget {
+  const value = root.trim().replace(/\\/g, "/");
+  const absolute = value.startsWith("/");
+  const segments: string[] = [];
+  for (const segment of value.split("/")) {
+    if (segment === "" || segment === ".") continue;
+    if (segment === "..") {
+      const last = segments[segments.length - 1];
+      if (last !== undefined && last !== "..") segments.pop();
+      else if (!absolute) segments.push("..");
+      continue;
+    }
+    segments.push(segment);
+  }
+  if (segments.length === 0) return { kind: "home" };
+  const path = segments.join("/");
+  return absolute ? { kind: "absolute", path: `/${path}` } : { kind: "relative", path };
+}
+
 export function normalizeRelativePath(path: string): string {
   return path
     .replace(/\\/g, "/")
