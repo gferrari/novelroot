@@ -21,6 +21,7 @@ export * from "./scriptFlow.ts";
 export * from "./flowLoops.ts";
 export * from "./scriptReader.ts";
 export * from "./scriptTitle.ts";
+export * from "./matrices.ts";
 export * from "./media.ts";
 export * from "./project.ts";
 export * from "./mcp.ts";
