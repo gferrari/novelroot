@@ -12,6 +12,7 @@ const entityValues = z.record(z.string(), z.union([z.string(), z.array(z.string(
 
 const INSTRUCTIONS = `NovelRoot MCP: operá el Markdown del proyecto de forma incremental y segura.
 - Empezá por list_workspace, el índice del proyecto: folders dice qué carpeta usa cada tipo, items trae [type, id, title, path] de cada archivo, sceneOrder ordena las escenas por capítulo y título, y scripts lista las escenas que tienen guion. Con ese índice no hace falta adivinar rutas: leé con read_entity {type, id} o path y read_script {sceneId}.
+- Las notas de lectura (type note con target script/<escena>.md, anchorLine y anchorText) son anotaciones del autor sobre un fragmento exacto del guion: su body es la instrucción. Si el usuario pide atenderlas, leé la nota con read_entity (detail fields), ubicá anchorText en ese guion con read_script, aplicá el cambio con edit_markdown o save_entity usando la revisión, y recién entonces marcá la nota status=done con save_entity. Nunca marques una nota sin aplicar su instrucción.
 - Consultá get_project_context antes de cambios de canon o estilo.
 - Leé sólo la entidad, campos o rango necesarios.
 - Preferí ids y revisiones; usá ifNoneMatch para evitar relecturas.
@@ -21,6 +22,7 @@ const INSTRUCTIONS = `NovelRoot MCP: operá el Markdown del proyecto de forma in
 - No releas después de un save exitoso.
 - Validá sólo el alcance modificado cuando sea posible. validate_project acepta type, id, path o chapter para acotar el alcance.
 - Usá simulate_script para probar rutas, condiciones y estado. Es de sólo lectura: no escribe partidas ni Markdown.
+- Las matrices derivadas (get_scene_matrix, list_dialogue_rows, get_state_ledger) se calculan del Markdown y nunca lo modifican; las notas ancladas aparecen cruzadas en las filas de diálogo. export_context_packet arma un paquete de lectura para auditar con un modelo grande.
 - El MCP vive sólo mientras NovelRoot está abierto. Si la conexión se cierra, pedile al usuario que abra la app y reinicie el cliente MCP.
 - Antes de evaluar una voz, leé su ficha con get_style_context y sus documentos de estilo. El criterio literario es tuyo; no inventes reglas.
 - Señalá problemas con línea/bloque, regla usada y corrección propuesta.
@@ -114,6 +116,58 @@ export function createMcpServer(fs: NodeWorkspaceFileSystem): McpServer {
     annotations: readOnly,
   }, async ({ startScene, choices, state, maxSteps }) => {
     try { return toolResult(await workspace.simulate({ startScene, choices, state, maxSteps })); }
+    catch (error) { return errorResult(error); }
+  });
+
+  server.registerTool("get_scene_matrix", {
+    title: "Matriz de escenas",
+    description: "Una fila por escena en orden de capítulo/título, con ficha, locación, guion y chequeos derivados. Filtros opcionales por capítulo, locación o personaje.",
+    inputSchema: {
+      chapter: z.string().min(1).optional(),
+      location: z.string().min(1).optional(),
+      character: z.string().min(1).optional().describe("Id de personaje; deja escenas con diálogo suyo."),
+    },
+    annotations: readOnly,
+  }, async ({ chapter, location, character }) => {
+    try { return toolResult(await workspace.getSceneMatrix({ chapter, location, character })); }
+    catch (error) { return errorResult(error); }
+  });
+
+  server.registerTool("list_dialogue_rows", {
+    title: "Filas de diálogo",
+    description: "Intervenciones de un personaje con escena, bloque, línea, texto, bloque anterior/siguiente y notas ancladas. Sólo lectura.",
+    inputSchema: {
+      characterId: z.string().min(1),
+      chapter: z.string().min(1).optional(),
+      sceneId: z.string().min(1).optional(),
+    },
+    annotations: readOnly,
+  }, async ({ characterId, chapter, sceneId }) => {
+    try { return toolResult(await workspace.listDialogueRows({ characterId, chapter, sceneId })); }
+    catch (error) { return errorResult(error); }
+  });
+
+  server.registerTool("get_state_ledger", {
+    title: "Libro de estado",
+    description: "Evolución de una variable [set] escena por escena: inicio, sets y final. Avisa si el workspace no la trackea de forma consistente; no inventa estados.",
+    inputSchema: {
+      variable: z.string().min(1),
+    },
+    annotations: readOnly,
+  }, async ({ variable }) => {
+    try { return toolResult(await workspace.getStateLedger(variable)); }
+    catch (error) { return errorResult(error); }
+  });
+
+  server.registerTool("export_context_packet", {
+    title: "Exportar paquete de contexto",
+    description: "Arma un único Markdown de lectura con biblia, voces, documento de diálogo, matrices y chequeos. Nunca escribe el vault.",
+    inputSchema: {
+      chapters: z.array(z.string().min(1)).max(99).optional(),
+    },
+    annotations: readOnly,
+  }, async ({ chapters }) => {
+    try { return toolResult(await workspace.exportContextPacket(chapters)); }
     catch (error) { return errorResult(error); }
   });
 

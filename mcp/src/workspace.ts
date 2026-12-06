@@ -22,6 +22,22 @@ import {
   type RuntimeState,
 } from "../../core/src/runtime.ts";
 import { parseScript } from "../../core/src/scriptBlocks.ts";
+import {
+  buildMatrixIndex,
+  contextPacketMarkdown,
+  filterMatrixDialogue,
+  filterMatrixScenes,
+  matrixSceneValues,
+  parseMatrixScript,
+  type MatrixCheck,
+  type MatrixDialogueFilters,
+  type MatrixIndex,
+  type MatrixMediaInput,
+  type MatrixSceneFilters,
+  type MatrixSceneInput,
+  type MatrixScriptInput,
+} from "../../core/src/matrices.ts";
+import { parseMediaIndex } from "../../core/src/media.ts";
 import type { FlowSceneRef } from "../../core/src/scriptFlow.ts";
 import { parseScriptForReading } from "../../core/src/scriptReader.ts";
 import { firstHeading, replaceFirstHeading } from "../../core/src/scriptTitle.ts";
@@ -31,6 +47,7 @@ import type { EntityKind, EntityValues } from "../../core/src/schema/types.ts";
 import { WORKSPACE_CONFIG_PATHS, WORKSPACE_META_DIRS } from "../../core/src/workspacePaths.ts";
 import { latestActivityForFile, readActivity, recordActivity } from "./activity.ts";
 import { isNotFound, NodeWorkspaceFileSystem } from "./filesystem.ts";
+import { MatrixCache } from "./matrixCache.ts";
 import { projectRevision, revisionOf } from "./revision.ts";
 
 export type EntityLocator = {
@@ -600,6 +617,248 @@ export class WorkspaceService {
       traceTruncated: result.trace.length > trace.length,
       issues,
       issuesTruncated: result.issues.length > issues.length,
+    };
+  }
+
+  /**
+   * Matrices are derived on every read from Markdown. Only the script parse is
+   * cached, keyed by file revision, in the disposable workspace metadata dir.
+   */
+  private async matrixData(): Promise<{ index: MatrixIndex; revision: string }> {
+    const schemas = await this.schemas();
+    const documents = await this.markdownDocuments();
+    const folderOf = (doc: FileDoc) => normalizePath(doc.path).split("/")[0];
+    const idOf = (docPath: string) =>
+      docPath.split(/[\\/]/).pop()?.replace(/\.md$/i, "") ?? "";
+    const sceneSchema = schemaForKind("scene", schemas);
+    const scriptFolder = sceneSchema.folder.replace(/structure$/, "script");
+    const revisionEntries: { path: string; revision: string }[] = [];
+    const remember = (relativePath: string, content: string) => {
+      revisionEntries.push({ path: relativePath, revision: revisionOf(content) });
+    };
+
+    const scenes: MatrixSceneInput[] = [];
+    for (const doc of documents.filter((entry) => folderOf(entry) === sceneSchema.folder)) {
+      remember(doc.path, doc.content);
+      const loaded = entityFromDocument(doc, sceneSchema);
+      const id = String(loaded.values.id || idOf(doc.path));
+      scenes.push({
+        id,
+        path: normalizePath(doc.path),
+        revision: revisionOf(doc.content),
+        values: matrixSceneValues(loaded.values, id),
+      });
+    }
+
+    const characterSchema = schemaForKind("character", schemas);
+    const cast = documents
+      .filter((entry) => folderOf(entry) === characterSchema.folder)
+      .map((doc) => {
+        remember(doc.path, doc.content);
+        const loaded = entityFromDocument(doc, characterSchema);
+        const id = String(loaded.values.id || idOf(doc.path));
+        return { id, name: String(loaded.values.name || id) };
+      });
+
+    const noteSchema = schemaForKind("note", schemas);
+    const notes = documents
+      .filter((entry) => folderOf(entry) === noteSchema.folder)
+      .map((doc) => {
+        remember(doc.path, doc.content);
+        const loaded = entityFromDocument(doc, noteSchema);
+        const id = String(loaded.values.id || idOf(doc.path));
+        return {
+          id,
+          title: String(loaded.values.title || id),
+          target: String(loaded.values.target ?? ""),
+          status: String(loaded.values.status ?? "open"),
+          anchorLine: loaded.values.anchorLine as number | string | undefined,
+          anchorText: String(loaded.values.anchorText ?? ""),
+          body: String(loaded.values.body ?? ""),
+        };
+      });
+
+    const locationSchema = schemaForKind("location", schemas);
+    const locations = documents
+      .filter((entry) => folderOf(entry) === locationSchema.folder)
+      .map((doc) => {
+        remember(doc.path, doc.content);
+        const loaded = entityFromDocument(doc, locationSchema);
+        const id = String(loaded.values.id || idOf(doc.path));
+        return { id, name: String(loaded.values.name || id) };
+      });
+
+    const cache = await MatrixCache.open(this.fs.root, {
+      persist: process.env.NOVELROOT_MATRIX_CACHE !== "off",
+    });
+    const seen = new Set<string>();
+    const scripts: MatrixScriptInput[] = [];
+    for (const doc of documents.filter((entry) => folderOf(entry) === scriptFolder)) {
+      remember(doc.path, doc.content);
+      const relative = normalizePath(doc.path);
+      const revision = revisionOf(doc.content);
+      const sceneId = idOf(relative);
+      let parsed = cache.get(relative, revision);
+      if (!parsed) {
+        parsed = parseMatrixScript({ sceneId, path: relative, content: doc.content });
+        cache.set(relative, {
+          revision,
+          mtimeMs: doc.mtimeMs,
+          size: doc.size,
+          parse: parsed,
+        });
+      }
+      seen.add(relative);
+      scripts.push({ sceneId, path: relative, content: doc.content, revision, parsed });
+    }
+    cache.prune(seen);
+    await cache.flush();
+
+    let media: MatrixMediaInput[] | undefined;
+    try {
+      const doc = await this.readCached(await this.fs.resolve("media/index.json"));
+      remember("media/index.json", doc.content);
+      media = parseMediaIndex(doc.content).assets.map((asset) => ({
+        id: asset.id,
+        kind: asset.kind,
+      }));
+    } catch (error) {
+      if (!isNotFound(error)) throw error;
+    }
+
+    const index = buildMatrixIndex({ scenes, scripts, cast, notes, locations, media });
+    return { index, revision: projectRevision(revisionEntries) };
+  }
+
+  async getSceneMatrix(filters: MatrixSceneFilters = {}): Promise<Record<string, unknown>> {
+    const { index, revision } = await this.matrixData();
+    const scenes = filterMatrixScenes(index, filters);
+    const filtered = Boolean(filters.chapter || filters.location || filters.character);
+    const sceneIds = new Set(scenes.map((scene) => scene.id));
+    const checks: MatrixCheck[] = filtered
+      ? index.checks.filter((check) => !check.sceneId || sceneIds.has(check.sceneId))
+      : index.checks;
+    return {
+      revision,
+      count: scenes.length,
+      scenes,
+      checkCount: checks.length,
+      checks,
+    };
+  }
+
+  async listDialogueRows(filters: MatrixDialogueFilters): Promise<Record<string, unknown>> {
+    const { index, revision } = await this.matrixData();
+    const rows = filterMatrixDialogue(index, filters);
+    const speakers = new Map<string, { speaker: string; count: number; characterIds: string[]; match: string }>();
+    for (const row of rows) {
+      const current = speakers.get(row.speaker) ?? {
+        speaker: row.speaker,
+        count: 0,
+        characterIds: row.characterIds,
+        match: row.speakerMatch,
+      };
+      current.count += 1;
+      speakers.set(row.speaker, current);
+    }
+    return {
+      revision,
+      characterId: filters.characterId,
+      count: rows.length,
+      rows,
+      speakers: [...speakers.values()].sort(
+        (a, b) => b.count - a.count || a.speaker.localeCompare(b.speaker),
+      ),
+      ambiguousSpeakers: [...speakers.values()].filter((entry) => entry.match === "ambiguous"),
+      unmatchedNotes: (() => {
+        const matched = new Set(rows.flatMap((row) => row.notes.map((note) => note.id)));
+        const chapterScenes = new Set(
+          index.scenes
+            .filter((scene) => !filters.chapter || scene.chapter === filters.chapter)
+            .map((scene) => scene.id),
+        );
+        return index.notes
+          .filter((note) =>
+            note.sceneId !== null &&
+            (!filters.sceneId || note.sceneId === filters.sceneId) &&
+            (!filters.chapter || chapterScenes.has(note.sceneId)) &&
+            !matched.has(note.id))
+          .map((note) => ({
+            ...note,
+            reason: "No cruza una intervención del personaje pedido.",
+          }));
+      })(),
+    };
+  }
+
+  async getStateLedger(variable: string): Promise<Record<string, unknown>> {
+    const name = variable.trim();
+    const { index, revision } = await this.matrixData();
+    const ledger = index.ledgers[name];
+    if (!ledger) {
+      return {
+        revision,
+        variable: name,
+        tracked: false,
+        reason: `La variable «${name}» no aparece en ningún [set] del workspace.`,
+        availableVariables: index.variables,
+        scenes: [],
+        warnings: [],
+      };
+    }
+    return { revision, ...ledger, availableVariables: index.variables };
+  }
+
+  async exportContextPacket(chapters?: string[]): Promise<Record<string, unknown>> {
+    const { index, revision } = await this.matrixData();
+    const schemas = await this.schemas();
+    const documents = await this.markdownDocuments();
+    const bibleSections: Record<string, string> = {};
+    const voices: { characterId: string; title: string; sections: Record<string, string> }[] = [];
+    const dialogueDocuments: { id: string; title: string; body: string }[] = [];
+
+    for (const doc of documents) {
+      const folder = normalizePath(doc.path).split("/")[0];
+      if (folder === schemaForKind("bible", schemas).folder) {
+        const loaded = entityFromDocument(doc, schemaForKind("bible", schemas));
+        for (const [key, value] of Object.entries(loaded.values)) {
+          if (key === "id" || key === "type" || key === "title") continue;
+          if (typeof value === "string" && value.trim()) bibleSections[key] = value;
+        }
+      } else if (folder === schemaForKind("voice", schemas).folder) {
+        const loaded = entityFromDocument(doc, schemaForKind("voice", schemas));
+        const characterId = String(loaded.values.character || "");
+        const sections = Object.fromEntries(
+          Object.entries(loaded.values)
+            .filter(([key, value]) =>
+              key !== "id" && key !== "type" && key !== "character" &&
+              typeof value === "string" && value.trim())
+            .map(([key, value]) => [key, String(value)]),
+        );
+        voices.push({ characterId, title: characterId, sections });
+      } else if (folder === schemaForKind("document", schemas).folder) {
+        const loaded = entityFromDocument(doc, schemaForKind("document", schemas));
+        const id = String(loaded.values.id || "");
+        const title = String(loaded.values.title || id);
+        const body = String(loaded.values.body || "");
+        if (/dialog/i.test(id) || /di[áa]logo/i.test(title)) {
+          dialogueDocuments.push({ id, title, body });
+        }
+      }
+    }
+
+    const markdown = contextPacketMarkdown(index, {
+      chapters,
+      bibleSections,
+      voices,
+      documents: dialogueDocuments,
+    });
+    return {
+      revision,
+      chapters: chapters ?? [],
+      format: "markdown",
+      bytes: markdown.length,
+      markdown,
     };
   }
 

@@ -130,6 +130,10 @@ El cliente debe soportar transporte stdio. No uses una URL ni un puerto.
 - `read_entity`: lee metadatos, campos seleccionados o contenido explícito. Acepta `id` o `path`,
   `fields`, `detail`, `includeContent` e `ifNoneMatch`. Incluye `mtime`, `activity` y
   `activityStale`.
+- Notas de lectura: una nota con `target` `script/<escena>.md`, `anchorLine` y `anchorText`
+  ancla la anotación del autor a un fragmento exacto del guion (se crea seleccionando texto en
+  el modo Lectura); su `body` es la instrucción a aplicar sobre ese pasaje. Al atenderla se
+  edita el guion con la revisión correspondiente y recién entonces se marca `status=done`.
 - `read_script`: lee `outline`, un rango de líneas o el texto completo. No duplica texto y bloques.
   Incluye `mtime`, `activity`, `activityStale`, jumps, sets y condiciones de opciones.
 - `simulate_script`: ejecuta el guion en memoria con estado inicial opcional y decisiones por índice
@@ -151,9 +155,36 @@ El cliente debe soportar transporte stdio. No uses una URL ni un puerto.
   `replace_lines`, `full`) sin reenviar todo el archivo. `replace_text` inserta el texto nuevo
   literalmente, sin interpretar `$&`, `$1`, ``$` ``, `$'` ni `$$`.
 - `archive_entity`: mueve la entidad a `_archivo/<timestamp>/<ruta-relativa>`. Nunca la borra.
+- `get_scene_matrix`: una fila por escena en orden de capítulo/título con ficha, locación, guion,
+  conteos y chequeos derivados; filtra por `chapter`, `location` o `character`.
+- `list_dialogue_rows`: intervenciones de un `characterId` con escena, bloque, línea, texto, bloque
+  anterior/siguiente y notas ancladas que la cruzan; filtra por `chapter` o `sceneId`.
+- `get_state_ledger`: evolución de una variable `[set]` escena por escena (inicio, sets, final). Si el
+  workspace no la trackea de forma consistente, lo informa y no inventa estados.
+- `export_context_packet`: arma un único Markdown de lectura con biblia, voces, documento de diálogo,
+  matrices y chequeos para auditar en un modelo de contexto grande. Nunca escribe el vault.
 
 Las rutas son relativas al workspace, por ejemplo `structure/e1_4.md`. El tipo determina la carpeta
 válida y el schema. No se expone escritura arbitraria de bytes.
+
+## Matrices derivadas
+
+`get_scene_matrix`, `list_dialogue_rows`, `get_state_ledger` y `export_context_packet` son una capa
+relacional derivada: leen el Markdown existente y nunca lo reescriben para poblar las matrices.
+
+- El parser es el mismo de `core/scriptBlocks.ts` y del simulador; las filas conservan escena, índice
+  de bloque, línea, hablante, texto y bloque anterior/siguiente.
+- `[jump]`, `[set]`, `[background]` y `[sound]` se registran por escena en orden de lectura.
+- El único artefacto escrito es `.novelroot/matrices/index.json`: caché descartable del parseo de
+  guiones, con clave de revisión por archivo. Se reconstruye sólo lo que cambió; `mtime` por sí solo
+  nunca reutiliza una entrada. `NOVELROOT_MATRIX_CACHE=off` desactiva la persistencia (la lectura
+  sigue funcionando en memoria).
+- El hablante se resuelve por nombre/id exacto, prefijo único o ambigüedad explícita: `Lyra` puede
+  devolver `lyra-original` y `lyra-replica` a la vez, nunca una atribución inventada.
+- Las notas ancladas (`target` de guion, `anchorLine`, `anchorText`) se cruzan con la fila de diálogo
+  correspondiente y exponen `id` y `status`.
+- Los chequeos sólo cubren datos que el índice conoce: locación sin entidad, `bg_*`/sonido ausente del
+  catálogo de Media, `[jump]` sin destino y discontinuidades de tipo en variables `[set]`.
 
 ## Runtime de guion
 
