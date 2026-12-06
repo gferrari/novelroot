@@ -206,6 +206,7 @@ type MarkdownEditorProps = {
   characterColors?: Readonly<Record<string, string>>;
   fontMode?: EditorFontMode;
   insertRequest?: { nonce: number; text: string } | null;
+  revealLine?: number | null;
 };
 
 export function MarkdownEditor({
@@ -215,6 +216,7 @@ export function MarkdownEditor({
   characterColors = {},
   fontMode = "mono",
   insertRequest = null,
+  revealLine = null,
 }: MarkdownEditorProps) {
   const { t } = useI18n();
   const hostRef = useRef<HTMLDivElement>(null);
@@ -225,6 +227,7 @@ export function MarkdownEditor({
   const onCursorRef = useRef(onCursor);
   const characterColorsRef = useRef(characterColors);
   const handledInsert = useRef(0);
+  const handledReveal = useRef<number | null>(null);
 
   onChangeRef.current = onChange;
   onCursorRef.current = onCursor;
@@ -323,6 +326,21 @@ export function MarkdownEditor({
     });
     view.focus();
   }, [insertRequest]);
+
+  // Reveal a source line once the document has loaded. Re-runs when `value`
+  // arrives asynchronously, but never steals the cursor on later edits.
+  useEffect(() => {
+    if (!revealLine || handledReveal.current === revealLine) return;
+    const view = viewRef.current;
+    if (!view || view.state.doc.lines < revealLine) return;
+    handledReveal.current = revealLine;
+    const line = view.state.doc.line(revealLine);
+    view.dispatch({
+      selection: { anchor: line.from },
+      effects: EditorView.scrollIntoView(line.from, { y: "center" }),
+    });
+    view.focus();
+  }, [revealLine, value]);
 
   useEffect(() => {
     viewRef.current?.dispatch({

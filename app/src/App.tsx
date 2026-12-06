@@ -78,6 +78,7 @@ function NovelRootApp() {
   const [recentProjects, setRecentProjects] = useState<RecentProject[]>(readRecentProjects);
   const [view, setView] = useState<ViewId>("home");
   const [openPath, setOpenPath] = useState<string | null>(null);
+  const [openLine, setOpenLine] = useState<number | null>(null);
   const [sourceMode, setSourceMode] = useState<"read" | "edit" | "source" | "map">("read");
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settingsSection, setSettingsSection] = useState<SettingsSection>("appearance");
@@ -356,6 +357,7 @@ function NovelRootApp() {
         if (!(await prepareNavigation())) return;
         if (openPath) {
           setOpenPath(null);
+          setOpenLine(null);
           setCursor({ line: 1, col: 1 });
           setStatus({ filePath: null, saveState: "idle", dirty: false });
         }
@@ -364,6 +366,7 @@ function NovelRootApp() {
       }
       if (!(await prepareNavigation())) return;
       setOpenPath(null);
+      setOpenLine(null);
       setView(next);
       setCursor({ line: 1, col: 1 });
       setStatus({ filePath: null, saveState: "idle", dirty: false });
@@ -383,19 +386,21 @@ function NovelRootApp() {
     if (!(await prepareNavigation())) return;
     setScriptFlowOpen(false);
     setOpenPath(null);
+    setOpenLine(null);
     setCursor({ line: 1, col: 1 });
     setStatus({ filePath: null, saveState: "idle", dirty: false });
   }, [prepareNavigation, setStatus]);
 
   const openFile = useCallback(
-    async (path: string) => {
+    async (path: string, line?: number) => {
       if (!(await leaveSettings())) return;
       if (!(await prepareNavigation())) return;
       setScriptFlowOpen(false);
       // Keep the current view underneath: the editor is an overlay, so closing it
       // returns to the exact scene/character/document that was open.
       setOpenPath(path);
-      setSourceMode(scenePathForScript(path) ? "read" : "edit");
+      setOpenLine(line ?? null);
+      setSourceMode(line ? "source" : scenePathForScript(path) ? "read" : "edit");
       setCursor({ line: 1, col: 1 });
     },
     [leaveSettings, prepareNavigation],
@@ -437,6 +442,7 @@ function NovelRootApp() {
       setView("home");
       setScriptFlowOpen(false);
       setOpenPath(null);
+      setOpenLine(null);
       setHomeRequest((value) => value + 1);
       setCursor({ line: 1, col: 1 });
       setStatus({ filePath: null, saveState: "idle", dirty: false });
@@ -455,6 +461,7 @@ function NovelRootApp() {
     setView("home");
     setScriptFlowOpen(false);
     setOpenPath(null);
+    setOpenLine(null);
     setCursor({ line: 1, col: 1 });
     setProjectAction({ type, nonce: Date.now() });
   }, [leaveSettings]);
@@ -636,6 +643,7 @@ function NovelRootApp() {
             path={openPath}
             editor={editor}
             mode={sourceMode}
+            focusLine={openLine}
             onModeChange={(mode) => void changeSourceMode(mode)}
             onBack={back}
             onCursor={(line, col) => setCursor({ line, col })}

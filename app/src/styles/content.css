@@ -4500,3 +4500,139 @@ html.block-dragging * {
     break-inside: avoid;
   }
 }
+
+/* Derived matrices (read-only MVP) */
+.matrix-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.matrix-panel__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+.matrix-panel__title {
+  margin: 0;
+  font-size: 1.05rem;
+}
+.matrix-panel__hint {
+  margin: 4px 0 0;
+  color: var(--text-muted);
+  font-size: 0.85rem;
+}
+.matrix-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px;
+}
+.matrix-filter {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 0.72rem;
+  color: var(--text-muted);
+}
+.matrix-filter select {
+  min-width: 130px;
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg-elevated);
+  color: var(--text);
+  font: inherit;
+}
+.matrix-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.82rem;
+}
+.matrix-table th {
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--border-strong);
+  color: var(--text-muted);
+  font-weight: 600;
+  text-align: left;
+  white-space: nowrap;
+}
+.matrix-table td {
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--border);
+  vertical-align: top;
+}
+.matrix-row {
+  cursor: pointer;
+}
+.matrix-row:hover,
+.matrix-row:focus-visible {
+  background: var(--surface-hover);
+}
+.matrix-row--muted {
+  cursor: default;
+  opacity: 0.55;
+}
+.matrix-id {
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  white-space: nowrap;
+}
+.matrix-number {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.matrix-text {
+  max-width: 420px;
+}
+.matrix-text--context {
+  max-width: 280px;
+  color: var(--text-muted);
+  font-size: 0.78rem;
+}
+.matrix-tag {
+  margin-left: 6px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 0.65rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.matrix-note {
+  display: inline-block;
+  padding: 1px 7px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  font-size: 0.7rem;
+  white-space: nowrap;
+}
+.matrix-note--none {
+  color: var(--text-faint);
+}
+.matrix-note--pending {
+  border-color: color-mix(in srgb, var(--warning) 50%, transparent);
+  color: var(--warning);
+}
+.matrix-note--done {
+  border-color: color-mix(in srgb, var(--success) 50%, transparent);
+  color: var(--success);
+}
+.matrix-empty {
+  padding: 24px;
+  color: var(--text-muted);
+  text-align: center;
+}
+.matrix-checks {
+  color: var(--text-muted);
+  font-size: 0.8rem;
+}
+.matrix-checks summary {
+  cursor: pointer;
+}
+.matrix-checks ul {
+  margin: 8px 0 0;
+  padding-left: 18px;
+}

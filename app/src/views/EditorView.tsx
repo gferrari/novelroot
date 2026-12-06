@@ -47,6 +47,7 @@ type EditorViewProps = {
   path: string;
   editor: FileEditor;
   mode: EditorMode;
+  focusLine?: number | null;
   onModeChange: (mode: EditorMode) => void;
   onBack: () => void;
   onCursor: (line: number, col: number) => void;
@@ -65,6 +66,7 @@ export function EditorView({
   path,
   editor,
   mode,
+  focusLine = null,
   onModeChange,
   onBack,
   onCursor,
@@ -402,6 +404,7 @@ export function EditorView({
               characterColors={characterColors}
               fontMode={fontMode}
               onToggleFont={toggleFont}
+              revealLine={focusLine}
             />
           ) : isScript && mode === "map" ? (
             <div className="editor-map">

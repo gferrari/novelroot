@@ -9,6 +9,7 @@ import {
   ListTree,
   Map as MapIcon,
   Plus,
+  Table2,
   Trash2,
   TriangleAlert,
 } from "lucide-react";
@@ -18,6 +19,7 @@ import { MediaPicker } from "../components/MediaPicker";
 import { SceneMapView } from "../components/SceneMapView";
 import { SegmentedTabs } from "../components/SegmentedTabs";
 import { TAB_ICONS } from "../components/tabIcons";
+import { MatricesView } from "./MatricesView";
 import { EntityReadView } from "../components/forms/EntityReadView";
 import { EntityAlerts, EntityHeader } from "../components/forms/EntityHeader";
 import { EntityForm, SelectField, TextField } from "../components/forms/Field";
@@ -53,7 +55,7 @@ type StructureViewProps = {
   workspace: string;
   active: boolean;
   onOpenSource: (path: string) => void;
-  onOpenScript: (path: string) => void;
+  onOpenScript: (path: string, line?: number) => void;
   resetSignal: number;
 };
 
@@ -102,7 +104,7 @@ export function StructureView({
   const [collapsedChapters, setCollapsedChapters] = useState<Set<string>>(() =>
     readCollapsedChapters(localStorage, chapterOpenStorageKey(workspace, "structure")),
   );
-  const [viewMode, setViewMode] = useState<"scenes" | "map">("scenes");
+  const [viewMode, setViewMode] = useState<"scenes" | "map" | "matrices">("scenes");
 
   const [mapSceneId, setMapSceneId] = useState<string | null>(null);
   const mapData = useScriptMapData(workspace, viewMode === "map", true);
@@ -600,7 +602,11 @@ export function StructureView({
               <p className="view__eyebrow">{t.structure.eyebrow}</p>
               <h1 className="view__title">{t.structure.title}</h1>
               <p className="view__subtitle">
-                {viewMode === "map" ? t.map.subtitle : t.structure.subtitle}
+                {viewMode === "map"
+                  ? t.map.subtitle
+                  : viewMode === "matrices"
+                    ? t.matrices.subtitle
+                    : t.structure.subtitle}
               </p>
             </div>
             <SegmentedTabs
@@ -622,6 +628,13 @@ export function StructureView({
                     setViewMode("map");
                     setMapSceneId((current) => current ?? scenes[0]?.id ?? null);
                   },
+                },
+                {
+                  id: "matrices",
+                  label: t.matrices.title,
+                  icon: Table2,
+                  active: viewMode === "matrices",
+                  onSelect: () => setViewMode("matrices"),
                 },
               ]}
             />
@@ -666,6 +679,13 @@ export function StructureView({
               selectedSceneId={mapSceneId}
               onSelectScene={setMapSceneId}
               onOpenScript={(sceneId) => onOpenScript(`${workspace}/script/${sceneId}.md`)}
+            />
+          ) : viewMode === "matrices" ? (
+            <MatricesView
+              workspace={workspace}
+              active={active}
+              onOpenScriptAt={(sceneId, line) =>
+                onOpenScript(`${workspace}/script/${sceneId}.md`, line)}
             />
           ) : (
             <>

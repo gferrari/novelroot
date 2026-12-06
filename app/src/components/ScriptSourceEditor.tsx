@@ -12,6 +12,7 @@ type ScriptSourceEditorProps = {
   characterColors: Readonly<Record<string, string>>;
   fontMode: EditorFontMode;
   onToggleFont: () => void;
+  revealLine?: number | null;
 };
 
 const INSERT_TYPES: ScriptBlockType[] = [
@@ -33,6 +34,7 @@ export function ScriptSourceEditor({
   characterColors,
   fontMode,
   onToggleFont,
+  revealLine = null,
 }: ScriptSourceEditorProps) {
   const { t } = useI18n();
   const [insertRequest, setInsertRequest] = useState<{ nonce: number; text: string } | null>(
@@ -105,6 +107,7 @@ export function ScriptSourceEditor({
           characterColors={characterColors}
           fontMode={fontMode}
           insertRequest={insertRequest}
+          revealLine={revealLine}
         />
       </div>
       <p className="source-editor-view__hint">{t.editor.blocks.sourceHint}</p>
