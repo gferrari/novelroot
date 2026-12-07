@@ -884,6 +884,12 @@ export const zhCN: Dictionary = {
     pickerKind: "全部类型",
     pickerRole: "全部用途",
   },
+  bookmarks: {
+    title: "收藏",
+    pin: "收藏",
+    unpin: "取消收藏",
+    remove: "移除",
+  },
   matrices: {
     title: "矩阵",
     subtitle: "从 Markdown 派生的视图：场景、声音与状态。只读。",

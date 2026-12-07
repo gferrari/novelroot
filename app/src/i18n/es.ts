@@ -919,6 +919,12 @@ export const es = {
     pickerKind: "Todos los tipos",
     pickerRole: "Todos los roles",
   },
+  bookmarks: {
+    title: "Fijados",
+    pin: "Fijar",
+    unpin: "Quitar de fijados",
+    remove: "Quitar",
+  },
   matrices: {
     title: "Matrices",
     subtitle: "Vista derivada del Markdown: escenas, voces y estado. Sólo lectura.",

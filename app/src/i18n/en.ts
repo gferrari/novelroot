@@ -901,6 +901,12 @@ export const en: Dictionary = {
     pickerKind: "All types",
     pickerRole: "All roles",
   },
+  bookmarks: {
+    title: "Pinned",
+    pin: "Pin",
+    unpin: "Unpin",
+    remove: "Remove",
+  },
   matrices: {
     title: "Matrices",
     subtitle: "A derived view of the Markdown: scenes, voices and state. Read-only.",

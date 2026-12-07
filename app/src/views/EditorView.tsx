@@ -6,6 +6,7 @@ import {
   PanelRightClose,
   RefreshCw,
   Save,
+  Star,
   TriangleAlert,
   Type,
 } from "lucide-react";
@@ -20,6 +21,7 @@ import { ScriptMapTree } from "../components/ScriptMapTree";
 import { ScriptReader } from "../components/ScriptReader";
 import { ScriptSourceEditor } from "../components/ScriptSourceEditor";
 import type { FileEditor } from "../hooks/useFileEditor";
+import { useBookmarks } from "../hooks/useBookmarks";
 import { useCharacterColors } from "../hooks/useCharacterColors";
 import { useSceneContext } from "../hooks/useSceneContext";
 import { useScriptCatalogs } from "../hooks/useScriptCatalogs";
@@ -128,6 +130,8 @@ export function EditorView({
     : editor.doc
       ? documentTitle(editor.content, fallback)
       : fallback;
+  const bookmarks = useBookmarks(workspace);
+  const pinned = bookmarks.has(displayPath);
   const editorReadOnly = isScript && mode === "read";
   const hideEditorTitle = isScript && (mode === "read" || mode === "map");
   const headingMismatch = Boolean(
@@ -243,6 +247,20 @@ export function EditorView({
             />
           )}
           <span className={`pill ${pillClass}`}>{pillLabel}</span>
+          <button
+            type="button"
+            className="btn btn--ghost"
+            aria-pressed={pinned}
+            title={pinned ? t.bookmarks.unpin : t.bookmarks.pin}
+            onClick={() =>
+              bookmarks.toggle({
+                path: displayPath,
+                label: title,
+                kind: isScript ? "script" : "file",
+              })}
+          >
+            <Star size={14} fill={pinned ? "currentColor" : "none"} />
+          </button>
           {(!isScript || mode !== "read" && mode !== "map") && (
             <>
               {!isScript && (

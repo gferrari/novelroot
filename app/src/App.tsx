@@ -687,6 +687,7 @@ function NovelRootApp() {
             view={view}
             counts={counts}
             onNavigate={navigate}
+            onOpenPath={(path) => void openFile(path)}
             onNewProject={() => requestProjectAction("new")}
             onOpenMcpSettings={() => void openSettings("mcp")}
           />

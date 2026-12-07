@@ -7,11 +7,14 @@ import {
   Image,
   ListTree,
   PenLine,
+  Star,
   Users,
+  X,
   type LucideIcon,
 } from "lucide-react";
 import logo from "../assets/novelroot.png";
 import { useI18n } from "../i18n/useI18n";
+import { useBookmarks } from "../hooks/useBookmarks";
 import type { WorkspaceCounts } from "../hooks/useWorkspaceCounts";
 import { APP_VERSION } from "../lib/appInfo";
 import { isDesktop } from "../lib/tauri";
@@ -35,6 +38,7 @@ type SidebarProps = {
   view: ViewId;
   counts: WorkspaceCounts;
   onNavigate: (view: ViewId) => void;
+  onOpenPath: (path: string) => void;
   onNewProject: () => void;
   onOpenMcpSettings: () => void;
 };
@@ -44,11 +48,13 @@ export function Sidebar({
   view,
   counts,
   onNavigate,
+  onOpenPath,
   onNewProject,
   onOpenMcpSettings,
 }: SidebarProps) {
   const { t } = useI18n();
   const { statusFor } = useMcp();
+  const bookmarks = useBookmarks(workspace);
   const desktop = isDesktop();
   const mcp = statusFor(workspace);
   const mcpLabel =
@@ -104,6 +110,37 @@ export function Sidebar({
           </button>
         ))}
       </nav>
+
+      {bookmarks.items.length > 0 && (
+        <div className="sidebar__pins">
+          <div className="sidebar__pins-title">
+            <Star size={12} />
+            {t.bookmarks.title}
+          </div>
+          {bookmarks.items.map((item) => (
+            <div className="sidebar__pin" key={item.path}>
+              <button
+                type="button"
+                className="sidebar__pin-open"
+                title={item.path}
+                onClick={() => onOpenPath(`${workspace}/${item.path}`)}
+              >
+                <FileText size={12} />
+                <span>{item.label}</span>
+              </button>
+              <button
+                type="button"
+                className="sidebar__pin-remove"
+                title={t.bookmarks.remove}
+                aria-label={`${t.bookmarks.remove}: ${item.label}`}
+                onClick={() => bookmarks.remove(item.path)}
+              >
+                <X size={11} />
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
 
       <PluginSlot slot="sidebar" workspace={workspace} />
 

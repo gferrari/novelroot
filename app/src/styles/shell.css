@@ -722,3 +722,62 @@
 .statusbar__dot--error {
   background: var(--danger);
 }
+
+/* Pinned workspace paths (localStorage, never written to the vault) */
+.sidebar__pins {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  margin: 6px 10px 0;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+}
+.sidebar__pins-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 4px 4px;
+  color: var(--text-faint);
+  font-size: 0.68rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.sidebar__pin {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  border-radius: 6px;
+}
+.sidebar__pin:hover {
+  background: var(--surface-hover);
+}
+.sidebar__pin-open {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 4px 6px;
+  border: 0;
+  background: transparent;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 0.8rem;
+  text-align: left;
+  cursor: pointer;
+}
+.sidebar__pin-open span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sidebar__pin-remove {
+  padding: 4px;
+  border: 0;
+  background: transparent;
+  color: var(--text-faint);
+  cursor: pointer;
+}
+.sidebar__pin-remove:hover {
+  color: var(--danger);
+}
