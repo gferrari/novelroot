@@ -142,7 +142,9 @@ El cliente debe soportar transporte stdio. No uses una URL ni un puerto.
   terminología y cronología) con selección e `ifNoneMatch`.
 - `get_style_context`: entrega personaje, ficha de voz y escena en un paquete compacto para revisar
   estilo sin leer toda la novela.
-- `search_project`: busca texto en Markdown, con resultados compactos y limitados.
+- `search_project`: busca texto en Markdown, con resultados compactos y limitados. Acepta
+  operadores estilo Obsidian: `path:`, `speaker:`, frases entre comillas, `-exclusión` y
+  `/regex/flags`; la respuesta incluye cómo se interpretó la consulta.
 - `validate_project`: valida estructura, referencias y targets; acepta `type`, `id`, `path` o
   `chapter` para devolver sólo el alcance pedido y sus conteos.
 - `create_entity`: crea personaje, voz, lugar, nota, documento o escena. Una escena crea también su

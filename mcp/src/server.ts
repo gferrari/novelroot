@@ -15,6 +15,7 @@ const INSTRUCTIONS = `NovelRoot MCP: operá el Markdown del proyecto de forma in
 - Las notas de lectura (type note con target script/<escena>.md, anchorLine y anchorText) son anotaciones del autor sobre un fragmento exacto del guion: su body es la instrucción. Si el usuario pide atenderlas, leé la nota con read_entity (detail fields), ubicá anchorText en ese guion con read_script, aplicá el cambio con edit_markdown o save_entity usando la revisión, y recién entonces marcá la nota status=done con save_entity. Nunca marques una nota sin aplicar su instrucción.
 - Consultá get_project_context antes de cambios de canon o estilo.
 - Leé sólo la entidad, campos o rango necesarios.
+- search_project acepta operadores: path:, speaker:, "frase exacta", -exclusión y /regex/flags. La respuesta repite la consulta interpretada.
 - Preferí ids y revisiones; usá ifNoneMatch para evitar relecturas.
 - No repitas Markdown ni valores completos en la respuesta al usuario.
 - Para escribir entidades, usá la revision devuelta. Para texto, usá edit_markdown con parches; no reescribas archivos completos salvo que sea imprescindible.
@@ -205,7 +206,7 @@ export function createMcpServer(fs: NodeWorkspaceFileSystem): McpServer {
 
   server.registerTool("search_project", {
     title: "Buscar en el proyecto",
-    description: "Busca texto en Markdown. Devuelve coincidencias compactas y paginadas.",
+    description: "Busca texto en Markdown. Acepta path:, speaker:, frases entre comillas, -exclusión y /regex/flags. Devuelve coincidencias compactas y paginadas.",
     inputSchema: {
       query: z.string().min(1),
       limit: z.number().int().min(1).max(100).default(20),

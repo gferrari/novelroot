@@ -11,6 +11,7 @@ import type { DirEntry, FileDoc } from "../../core/src/filesystem.ts";
 import { normalizePath, parseWorkspaceRelativePath } from "../../core/src/paths.ts";
 import {
   searchProject,
+  parseProjectSearch,
   validateEntityValues,
   validateProject,
   type ProjectValidationReport,
@@ -526,8 +527,14 @@ export class WorkspaceService {
 
   async search(query: string, limit = 20): Promise<Record<string, unknown>> {
     const documents = await this.markdownDocuments();
+    const parsed = parseProjectSearch(query);
     const matches = searchProject(documents, query, limit);
-    return { matches, count: matches.length, truncated: matches.length >= limit };
+    return {
+      query: parsed,
+      matches,
+      count: matches.length,
+      truncated: matches.length >= limit,
+    };
   }
 
   async recentActivity(options: {
