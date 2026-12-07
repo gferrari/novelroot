@@ -1,16 +1,47 @@
-import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
-import { ArrowLeft, ArrowRight, GitBranch, Image, Pause, Play, Sparkles, Volume2 } from "lucide-react";
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+  type MouseEvent as ReactMouseEvent,
+  type ReactNode,
+} from "react";
+import {
+  ArrowLeft,
+  ArrowRight,
+  GitBranch,
+  Image,
+  Pause,
+  Play,
+  Sparkles,
+  StickyNote,
+  Volume2,
+  X,
+} from "lucide-react";
 import { resolveMediaReference, type MediaAsset } from "../../../core/src/media.ts";
 import type { EntityEditor } from "../hooks/useEntity";
+import { useBackendErrorFormatter } from "../hooks/useBackendError";
 import { useMediaLibrary } from "../hooks/useMediaLibrary";
 import { useI18n } from "../i18n/useI18n";
 import { parseScriptForReading, type ScriptReaderBlock } from "../lib/scriptReader";
+import {
+  anchorLineForExcerpt,
+  capAnchoredExcerpt,
+  findAnchorMatches,
+  noteTitleFromBody,
+  readingNotesForScript,
+  type AnchorItem,
+  type ReadingNote,
+} from "../lib/scriptAnchors";
 import { scriptNeighbors, scriptReadingOrder, type ScriptReadingItem } from "../lib/scriptList";
 import { listDir, readMediaAsset } from "../lib/tauri";
 import { normalizeSpeakerName, speakerColor } from "../lib/speakerLabels";
-import { listEntities } from "../lib/schema/entity";
+import { slugify, uniqueId } from "../lib/schema/document";
+import { createEntityFile, listEntities, type EntitySummary } from "../lib/schema/entity";
 import { useWorkspaceSchemas } from "../lib/schema/WorkspaceSchemaProvider";
 import { SceneContextStrip } from "./SceneContextStrip";
+import { HoverPreview, type HoverPreviewContent } from "./HoverPreview";
 import { MediaAssetPreview } from "./MediaAssetPreview";
 
 type ScriptReaderProps = {
@@ -104,15 +135,41 @@ export function ScriptReader({
   onOpenScript,
 }: ScriptReaderProps) {
   const { t, locale } = useI18n();
-  const { scene: sceneSchema } = useWorkspaceSchemas();
+  const errorMessage = useBackendErrorFormatter();
+  const { scene: sceneSchema, note: noteSchema } = useWorkspaceSchemas();
   const mediaLibrary = useMediaLibrary(workspace);
-  const [targetLabels, setTargetLabels] = useState<Readonly<Record<string, string>>>({});
+  const [targetLabels, setTargetLabels] = useState<
+    Readonly<Record<string, { title: string; chapter: string; summary: string }>>
+  >({});
   const [readingOrder, setReadingOrder] = useState<ScriptReadingItem[]>([]);
   const readerRef = useRef<HTMLDivElement>(null);
+  const articleRef = useRef<HTMLElement>(null);
+  const [noteSummaries, setNoteSummaries] = useState<EntitySummary[]>([]);
+  const [pending, setPending] = useState<{
+    excerpt: string;
+    line: number;
+    x: number;
+    y: number;
+  } | null>(null);
+  const [composerOpen, setComposerOpen] = useState(false);
+  const [draft, setDraft] = useState("");
+  const [savingNote, setSavingNote] = useState(false);
+  const [noteError, setNoteError] = useState<string | null>(null);
+  const [openNote, setOpenNote] = useState<{
+    id: string;
+    x: number;
+    y: number;
+  } | null>(null);
 
-  // Anterior/Siguiente swaps the scene without remounting: restart at the top.
+  // Anterior/Siguiente swaps the scene without remounting: restart at the top
+  // and drop any selection/sticky belonging to the previous scene.
   useEffect(() => {
     readerRef.current?.scrollTo({ top: 0 });
+    setPending(null);
+    setOpenNote(null);
+    setComposerOpen(false);
+    setDraft("");
+    setNoteError(null);
   }, [scenePath]);
   const blocks = useMemo(() => parseScriptForReading(content), [content]);
   const sceneTitle =
@@ -133,7 +190,11 @@ export function ScriptReader({
     ])
       .then(([scenes, entries]) => {
         if (cancelled) return;
-        setTargetLabels(Object.fromEntries(scenes.map((entry) => [entry.id, entry.title])));
+        setTargetLabels(Object.fromEntries(scenes.map((entry) => [entry.id, {
+          title: entry.title,
+          chapter: String(entry.values.chapter ?? ""),
+          summary: String(entry.values.summary ?? ""),
+        }])));
         const scriptIds = entries
           .filter((entry) => !entry.isDir && entry.name.endsWith(".md"))
           .map((entry) => entry.name.replace(/\.md$/i, ""));
@@ -162,6 +223,223 @@ export function ScriptReader({
   const currentSceneId =
     scenePath.split(/[\\/]/).pop()?.replace(/\.md$/i, "") ?? "";
   const neighbors = scriptNeighbors(readingOrder, currentSceneId);
+  const scriptRelativePath = `script/${currentSceneId}.md`;
+
+  useEffect(() => {
+    let cancelled = false;
+    void listEntities(`${workspace}/notes`, noteSchema)
+      .then((summaries) => {
+        if (!cancelled) setNoteSummaries(summaries);
+      })
+      .catch(() => {
+        if (!cancelled) setNoteSummaries([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [noteSchema, workspace]);
+
+  const readingNotes = useMemo(
+    () => readingNotesForScript(noteSummaries, scriptRelativePath),
+    [noteSummaries, scriptRelativePath],
+  );
+
+  // The note list can change outside this reader (Notes view, another window,
+  // an agent). Keep the sticky honest instead of showing an archived note.
+  useEffect(() => {
+    const reload = () => {
+      void listEntities(`${workspace}/notes`, noteSchema)
+        .then((summaries) => setNoteSummaries(summaries))
+        .catch(() => undefined);
+    };
+    window.addEventListener("novelroot:workspace-changed", reload);
+    return () => window.removeEventListener("novelroot:workspace-changed", reload);
+  }, [noteSchema, workspace]);
+
+  const openNoteNote = openNote
+    ? readingNotes.find((note) => note.id === openNote.id) ?? null
+    : null;
+
+  useEffect(() => {
+    if (openNote && !openNoteNote) setOpenNote(null);
+  }, [openNote, openNoteNote]);
+
+  const anchorItems = useMemo<AnchorItem[]>(
+    () =>
+      blocks.flatMap((block, index) => {
+        if (block.type === "narration" || block.type === "dialogue" || block.type === "unknown") {
+          return [{ key: `${block.type}:${index}`, text: block.text }];
+        }
+        if (block.type === "choice") {
+          return [
+            { key: `choice:${index}`, text: block.text },
+            ...block.options.map((option, optionIndex) => ({
+              key: `option:${index}:${optionIndex}`,
+              text: option.text,
+            })),
+          ];
+        }
+        return [];
+      }),
+    [blocks],
+  );
+
+  const anchorMatches = useMemo(
+    () => findAnchorMatches(anchorItems, readingNotes),
+    [anchorItems, readingNotes],
+  );
+
+  const clamp = (value: number, min: number, max: number) =>
+    Math.min(Math.max(value, min), Math.max(min, max));
+
+  const positionBelowRect = (rect: DOMRect, width: number) => {
+    const container = readerRef.current;
+    if (!container) return { x: 8, y: 8 };
+    const box = container.getBoundingClientRect();
+    const x = clamp(rect.left - box.left, 8, Math.max(8, container.clientWidth - width - 8));
+    const y = rect.bottom - box.top + container.scrollTop + 8;
+    return { x, y };
+  };
+
+  const toggleNote = (note: ReadingNote, event: ReactMouseEvent<HTMLButtonElement>) => {
+    if (openNote?.id === note.id) {
+      setOpenNote(null);
+      return;
+    }
+    setPending(null);
+    setOpenNote({
+      id: note.id,
+      ...positionBelowRect(event.currentTarget.getBoundingClientRect(), 288),
+    });
+  };
+
+  const renderMarked = (text: string, key: string) => {
+    const matches = anchorMatches.get(key);
+    if (!matches || matches.length === 0) return text;
+    const nodes: ReactNode[] = [];
+    let cursor = 0;
+    for (const match of matches) {
+      if (match.start > cursor) nodes.push(text.slice(cursor, match.start));
+      nodes.push(
+        <button
+          key={`${match.note.id}-${match.start}`}
+          type="button"
+          className="script-note-mark"
+          data-note-id={match.note.id}
+          aria-label={match.note.title}
+          title={match.note.title}
+          onClick={(event) => toggleNote(match.note, event)}
+        >
+          {text.slice(match.start, match.end)}
+        </button>,
+      );
+      cursor = match.end;
+    }
+    if (cursor < text.length) nodes.push(text.slice(cursor));
+    return nodes;
+  };
+
+  const handleSelectionEnd = () => {
+    const selection = window.getSelection();
+    if (!selection || selection.isCollapsed || selection.rangeCount === 0) {
+      setPending(null);
+      return;
+    }
+    const excerpt = capAnchoredExcerpt(selection.toString());
+    if (excerpt.length < 2) {
+      setPending(null);
+      return;
+    }
+    const range = selection.getRangeAt(0);
+    const node = range.commonAncestorContainer;
+    const element =
+      node.nodeType === Node.ELEMENT_NODE
+        ? (node as Element)
+        : node.parentElement;
+    if (!element || !articleRef.current?.contains(element)) {
+      setPending(null);
+      return;
+    }
+    if (element.closest("[data-note-id]")) {
+      setPending(null);
+      return;
+    }
+    const container = readerRef.current;
+    if (!container) return;
+    const rect = range.getBoundingClientRect();
+    const box = container.getBoundingClientRect();
+    const x = clamp(
+      rect.left - box.left + rect.width / 2,
+      72,
+      Math.max(72, container.clientWidth - 72),
+    );
+    const y = rect.top - box.top + container.scrollTop;
+    setOpenNote(null);
+    setPending({
+      excerpt,
+      line: anchorLineForExcerpt(content, excerpt),
+      x,
+      y,
+    });
+  };
+
+  const reloadNotes = async () => {
+    try {
+      setNoteSummaries(await listEntities(`${workspace}/notes`, noteSchema));
+    } catch {
+      // The note was written; the next visit to the scene will pick it up.
+    }
+  };
+
+  const saveNote = async () => {
+    if (!pending || !draft.trim() || savingNote) return;
+    setSavingNote(true);
+    setNoteError(null);
+    try {
+      const body = draft.trim();
+      const title = noteTitleFromBody(body);
+      const id = uniqueId(
+        slugify(title),
+        noteSummaries.map((summary) => summary.id),
+      );
+      await createEntityFile(
+        `${workspace}/notes/${id}.md`,
+        noteSchema,
+        {
+          title,
+          target: scriptRelativePath,
+          status: "open",
+          created: new Date().toISOString().slice(0, 10),
+          anchorLine: String(pending.line),
+          anchorText: pending.excerpt,
+          body,
+        },
+        id,
+        title,
+      );
+      setComposerOpen(false);
+      setDraft("");
+      setPending(null);
+      window.getSelection()?.removeAllRanges();
+      await reloadNotes();
+    } catch (reason) {
+      setNoteError(errorMessage(reason));
+    } finally {
+      setSavingNote(false);
+    }
+  };
+
+  useEffect(() => {
+    if (!composerOpen && !openNote) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setComposerOpen(false);
+        setOpenNote(null);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [composerOpen, openNote]);
 
   const stageLabel = (type: "sound" | "transition" | "effect") => {
     if (type === "sound") return t.editor.readSound;
@@ -169,11 +447,21 @@ export function ScriptReader({
     return t.editor.readEffect;
   };
 
+  const targetPreview = (id: string): HoverPreviewContent | null => {
+    const target = targetLabels[id];
+    if (!target) return null;
+    return {
+      title: target.title || id,
+      ...(target.chapter ? { subtitle: t.list.chapterShort(target.chapter) } : {}),
+      ...(target.summary ? { body: target.summary } : {}),
+    };
+  };
+
   const renderBlock = (block: ScriptReaderBlock, index: number) => {
     if (block.type === "narration") {
       return (
         <p className="script-reader__narration" key={index}>
-          {block.text}
+          {renderMarked(block.text, `narration:${index}`)}
         </p>
       );
     }
@@ -187,7 +475,7 @@ export function ScriptReader({
         >
           <div>
             <strong>{block.speaker}</strong>
-            <p>{block.text}</p>
+            <p>{renderMarked(block.text, `dialogue:${index}`)}</p>
           </div>
         </div>
       );
@@ -241,7 +529,11 @@ export function ScriptReader({
           <ArrowRight size={13} />
           <span>{t.editor.blocks.jump}</span>
           <strong>
-            {block.target ?? t.editor.readNoTarget}
+            {block.target ? (
+              <HoverPreview content={targetPreview(block.target)}>
+                {block.target}
+              </HoverPreview>
+            ) : t.editor.readNoTarget}
             {block.condition ? ` · if ${block.condition}` : ""}
             {block.unless ? ` · unless ${block.unless}` : ""}
           </strong>
@@ -266,15 +558,20 @@ export function ScriptReader({
             <GitBranch size={13} />
             {t.editor.readChoice}
           </span>
-          <h2>{block.text}</h2>
+          <h2>{renderMarked(block.text, `choice:${index}`)}</h2>
           <div className="script-reader__options">
             {block.options.map((option, optionIndex) => (
               <div className="script-reader__option" key={optionIndex}>
-                <span>{option.text}</span>
+                <span>{renderMarked(option.text, `option:${index}:${optionIndex}`)}</span>
                 <small>
-                  {option.target
-                    ? `${option.target} · ${targetLabels[option.target] ?? t.editor.readUnknownTarget}`
-                    : t.editor.readNoTarget}
+                  {option.target ? (
+                    <>
+                      <HoverPreview content={targetPreview(option.target)}>
+                        {option.target}
+                      </HoverPreview>
+                      {` · ${targetLabels[option.target]?.title ?? t.editor.readUnknownTarget}`}
+                    </>
+                  ) : t.editor.readNoTarget}
                   <ArrowRight size={12} />
                 </small>
                 {option.flag && <em>{option.flag}</em>}
@@ -289,10 +586,16 @@ export function ScriptReader({
     return (
       <div className="script-reader__unknown" key={index}>
         <span>{t.editor.readUnknown}</span>
-        <pre>{block.text}</pre>
+        <pre>{renderMarked(block.text, `unknown:${index}`)}</pre>
       </div>
     );
   };
+
+  const openNoteStatusLabel = openNoteNote
+    ? noteSchema.fields
+        .find((field) => field.key === "status")
+        ?.options?.find((option) => option.value === openNoteNote.status)?.label
+    : undefined;
 
   return (
     <div className="script-reader" ref={readerRef}>
@@ -301,7 +604,59 @@ export function ScriptReader({
         {readingSubtitle && <p>{readingSubtitle}</p>}
       </header>
       <SceneContextStrip workspace={workspace} scenePath={scenePath} scene={scene} />
-      <article className="script-reader__page">{blocks.map(renderBlock)}</article>
+      <article
+        className="script-reader__page"
+        ref={articleRef}
+        onMouseUp={handleSelectionEnd}
+      >
+        {blocks.map(renderBlock)}
+      </article>
+      {pending && !composerOpen && !openNote && (
+        <button
+          type="button"
+          className="btn btn--primary script-note-add"
+          style={{ left: pending.x, top: pending.y }}
+          onMouseDown={(event) => event.preventDefault()}
+          onClick={() => {
+            setNoteError(null);
+            setComposerOpen(true);
+          }}
+        >
+          <StickyNote size={13} />
+          {t.editor.addNote}
+        </button>
+      )}
+      {openNote && openNoteNote && (
+        <div
+          className="script-note-sticky"
+          role="dialog"
+          aria-label={openNoteNote.title}
+          style={{ left: openNote.x, top: openNote.y }}
+        >
+          <span className="script-note-sticky__tape" aria-hidden="true" />
+          <button
+            type="button"
+            className="script-note-sticky__close"
+            onClick={() => setOpenNote(null)}
+            aria-label={t.common.close}
+          >
+            <X size={13} />
+          </button>
+          <p className="script-note-sticky__body">
+            {openNoteNote.body || openNoteNote.title}
+          </p>
+          <blockquote className="script-note-sticky__quote">
+            “{openNoteNote.anchorText}”
+          </blockquote>
+          <p className="script-note-sticky__meta">
+            {scriptRelativePath}
+            {openNoteNote.anchorLine > 0
+              ? ` · ${t.editor.noteLine(openNoteNote.anchorLine)}`
+              : ""}
+            {openNoteStatusLabel ? ` · ${openNoteStatusLabel}` : ""}
+          </p>
+        </div>
+      )}
       {onOpenScript && (neighbors.previous || neighbors.next) && (
         <nav className="script-reader__nav" aria-label={t.editor.readMode}>
           {neighbors.previous ? (
@@ -333,6 +688,75 @@ export function ScriptReader({
             </button>
           )}
         </nav>
+      )}
+      {composerOpen && pending && (
+        <div
+          className="script-note-modal"
+          role="dialog"
+          aria-modal="true"
+          aria-label={t.editor.noteDialogTitle}
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) setComposerOpen(false);
+          }}
+        >
+          <div className="script-note-modal__card">
+            <span className="script-note-modal__tape" aria-hidden="true" />
+            <div className="script-note-modal__head">
+              <h2>
+                <StickyNote size={15} />
+                {t.editor.noteDialogTitle}
+              </h2>
+              <button
+                type="button"
+                className="btn btn--ghost script-note-modal__close"
+                onClick={() => setComposerOpen(false)}
+                aria-label={t.common.close}
+              >
+                <X size={15} />
+              </button>
+            </div>
+            <blockquote className="script-note-modal__quote">“{pending.excerpt}”</blockquote>
+            <p className="script-note-modal__meta">
+              {scriptRelativePath} · {t.editor.noteLine(pending.line)}
+            </p>
+            <textarea
+              className="input script-note-modal__input"
+              autoFocus
+              rows={4}
+              value={draft}
+              onChange={(event) => setDraft(event.target.value)}
+              onKeyDown={(event) => {
+                if ((event.ctrlKey || event.metaKey) && event.key === "Enter") {
+                  void saveNote();
+                }
+              }}
+              placeholder={t.editor.notePlaceholder}
+            />
+            {noteError && (
+              <div className="create-form__error" role="alert">
+                {noteError}
+              </div>
+            )}
+            <div className="script-note-modal__actions">
+              <button
+                type="button"
+                className="btn btn--ghost"
+                onClick={() => setComposerOpen(false)}
+                disabled={savingNote}
+              >
+                {t.common.cancel}
+              </button>
+              <button
+                type="button"
+                className="btn btn--primary"
+                onClick={() => void saveNote()}
+                disabled={!draft.trim() || savingNote}
+              >
+                {savingNote ? t.forms.saving : t.editor.save}
+              </button>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );

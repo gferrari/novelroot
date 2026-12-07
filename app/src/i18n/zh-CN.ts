@@ -630,6 +630,10 @@ export const zhCN: Dictionary = {
     readNoTarget: "无目标",
     previousScene: "上一场景",
     nextScene: "下一场景",
+    addNote: "添加笔记",
+    noteDialogTitle: "新笔记",
+    notePlaceholder: "写下你的笔记，例如：这段对话太冷淡，需要改……",
+    noteLine: (line: number) => `第 ${line} 行`,
     blocks: {
       insert: "插入",
       dialogue: "对话",

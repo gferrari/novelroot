@@ -652,6 +652,10 @@ export const es = {
     readNoTarget: "Sin destino",
     previousScene: "Anterior",
     nextScene: "Siguiente",
+    addNote: "Agregar nota",
+    noteDialogTitle: "Nueva nota",
+    notePlaceholder: "Escribí la nota, por ejemplo: este diálogo está muy frío, hay que mejorarlo…",
+    noteLine: (line: number) => `Línea ${line}`,
     blocks: {
       insert: "Insertar",
       dialogue: "Diálogo",

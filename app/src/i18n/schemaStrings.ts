@@ -127,6 +127,8 @@ export const schemaEs = {
       target: { label: "Destino", placeholder: "structure/e1_4.md" },
       status: { label: "Estado" },
       created: { label: "Creada" },
+      anchorLine: { label: "Línea anclada" },
+      anchorText: { label: "Texto anclado" },
     },
     sections: {
       body: { label: "Nota" },
@@ -293,6 +295,8 @@ export const schemaEn: typeof schemaEs = {
       target: { label: "Target", placeholder: "structure/e1_4.md" },
       status: { label: "Status" },
       created: { label: "Created" },
+      anchorLine: { label: "Anchored line" },
+      anchorText: { label: "Anchored text" },
     },
     sections: {
       body: { label: "Note" },
@@ -459,6 +463,8 @@ export const schemaZhCN: typeof schemaEs = {
       target: { label: "目标", placeholder: "structure/e1_4.md" },
       status: { label: "状态" },
       created: { label: "创建时间" },
+      anchorLine: { label: "锚定行" },
+      anchorText: { label: "锚定文本" },
     },
     sections: {
       body: { label: "笔记" },

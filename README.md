@@ -116,7 +116,9 @@ npm --prefix app run tauri:build
 It exposes compact workspace/entity/script reads, style context, creation, search, validation,
 surgical Markdown patches, safe entity save and archive. `list_workspace` is the project index:
 folder per entity type, `[type, id, title, path]` items, reading order and which scenes have a
-script. Responses use stable revisions and
+script. Reading-panel notes anchor author feedback to an exact script excerpt (`target`,
+`anchorLine`, `anchorText`), so an agent can read the note, locate the passage, apply the
+requested edit and then mark the note done. Responses use stable revisions and
 `ifNoneMatch`/`ifMatch` to reduce tokens and avoid rereads. See
 [`mcp/README.md`](mcp/README.md) for client configuration, caching, conflicts and overwrite.
 

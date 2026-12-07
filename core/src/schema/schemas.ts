@@ -319,6 +319,11 @@ export const NOTE_SCHEMA: EntitySchema = {
     { key: "target", label: "Destino", type: "text", placeholder: "structure/e1_4.md" },
     { key: "status", label: "Estado", type: "select", options: NOTE_STATUS_OPTIONS },
     { key: "created", label: "Creada", type: "text", hidden: true },
+    // Reading-mode anchors: an author note pinned to a script excerpt. Hidden
+    // from forms, but first-class for readers and MCP agents (target + line +
+    // exact text locate the passage the note refers to).
+    { key: "anchorLine", label: "Línea anclada", type: "number", hidden: true },
+    { key: "anchorText", label: "Texto anclado", type: "text", hidden: true },
   ],
   sections: [{ key: "body", heading: "Note", label: "Nota", type: "text", rows: 5 }],
   layout: [

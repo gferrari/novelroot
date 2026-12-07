@@ -1310,6 +1310,7 @@
 }
 
 .script-reader {
+  position: relative;
   height: 100%;
   overflow: auto;
   padding: 24px 28px 64px;
@@ -1582,6 +1583,236 @@
   line-height: 1.5;
   font-family: var(--font-mono);
   white-space: pre-wrap;
+}
+
+/* ---------- Reading notes (Kindle-style highlights + stickies) ---------- */
+
+.script-note-mark {
+  padding: 0 2px;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+  background: linear-gradient(
+    transparent 52%,
+    color-mix(in srgb, var(--warning) 52%, transparent) 52%
+  );
+  border: 0;
+  border-radius: 3px;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+  transition: background-color var(--dur) var(--ease);
+}
+
+.script-note-mark:hover {
+  background: linear-gradient(
+    transparent 30%,
+    color-mix(in srgb, var(--warning) 68%, transparent) 30%
+  );
+}
+
+.script-note-add {
+  position: absolute;
+  z-index: 30;
+  gap: 6px;
+  white-space: nowrap;
+  box-shadow: var(--shadow);
+  transform: translate(-50%, calc(-100% - 10px));
+  animation: script-note-pop 140ms var(--ease-out) both;
+}
+
+@keyframes script-note-pop {
+  from {
+    opacity: 0;
+    transform: translate(-50%, calc(-100% - 4px)) scale(0.94);
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, calc(-100% - 10px)) scale(1);
+  }
+}
+
+.script-note-sticky {
+  position: absolute;
+  z-index: 40;
+  width: min(288px, calc(100% - 16px));
+  padding: 20px 14px 12px;
+  color: var(--text);
+  background:
+    repeating-linear-gradient(
+      transparent 0 23px,
+      color-mix(in srgb, var(--warning) 14%, transparent) 23px 24px
+    ),
+    linear-gradient(
+      180deg,
+      color-mix(in srgb, var(--warning) 30%, var(--bg-elevated)),
+      color-mix(in srgb, var(--warning) 16%, var(--bg-elevated))
+    );
+  border: 1px solid color-mix(in srgb, var(--warning) 55%, var(--border));
+  border-radius: 3px 12px 3px 3px;
+  box-shadow:
+    0 12px 26px rgba(0, 0, 0, 0.28),
+    0 2px 6px rgba(0, 0, 0, 0.18);
+  transform: rotate(-0.6deg);
+  animation: script-note-sticky-in 160ms var(--ease-out) both;
+}
+
+@keyframes script-note-sticky-in {
+  from {
+    opacity: 0;
+    transform: rotate(-0.6deg) translateY(-5px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: rotate(-0.6deg) translateY(0) scale(1);
+  }
+}
+
+.script-note-sticky__tape,
+.script-note-modal__tape {
+  position: absolute;
+  top: -11px;
+  left: 50%;
+  width: 88px;
+  height: 21px;
+  background: color-mix(in srgb, var(--warning) 34%, transparent);
+  border: 1px solid color-mix(in srgb, var(--warning) 45%, transparent);
+  border-radius: 2px;
+  opacity: 0.85;
+  transform: translateX(-50%) rotate(-2deg);
+}
+
+.script-note-sticky__close {
+  position: absolute;
+  top: 7px;
+  right: 7px;
+  display: grid;
+  width: 23px;
+  height: 23px;
+  place-items: center;
+  color: inherit;
+  background: transparent;
+  border: 0;
+  border-radius: var(--radius-full);
+  opacity: 0.6;
+}
+
+.script-note-sticky__close:hover {
+  background: color-mix(in srgb, var(--warning) 35%, transparent);
+  opacity: 1;
+}
+
+.script-note-sticky__body {
+  margin: 2px 20px 9px 0;
+  font-size: calc(13px * var(--font-scale));
+  line-height: 1.6;
+  white-space: pre-wrap;
+}
+
+.script-note-sticky__quote,
+.script-note-modal__quote {
+  margin: 0 0 9px;
+  padding-left: 9px;
+  overflow: hidden;
+  font-size: calc(11.5px * var(--font-scale));
+  font-style: italic;
+  line-height: 1.55;
+  color: var(--text-muted);
+  border-left: 3px solid color-mix(in srgb, var(--warning) 70%, transparent);
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+
+.script-note-sticky__meta,
+.script-note-modal__meta {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: calc(9.5px * var(--font-scale));
+  letter-spacing: 0.02em;
+  color: var(--text-faint);
+}
+
+.script-note-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 9000;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: rgba(0, 0, 0, 0.55);
+  backdrop-filter: blur(3px);
+  animation: backdrop-in 140ms ease both;
+}
+
+.script-note-modal__card {
+  position: relative;
+  width: min(480px, 100%);
+  padding: 24px 18px 16px;
+  color: var(--text);
+  background:
+    repeating-linear-gradient(
+      transparent 0 27px,
+      color-mix(in srgb, var(--warning) 12%, transparent) 27px 28px
+    ),
+    linear-gradient(
+      180deg,
+      color-mix(in srgb, var(--warning) 26%, var(--bg-elevated)),
+      color-mix(in srgb, var(--warning) 13%, var(--bg-elevated))
+    );
+  border: 1px solid color-mix(in srgb, var(--warning) 55%, var(--border-strong));
+  border-radius: 4px 16px 4px 4px;
+  box-shadow: var(--shadow);
+  transform: rotate(-0.4deg);
+  animation: modal-in 180ms var(--ease-out) both;
+}
+
+.script-note-modal__tape {
+  width: 120px;
+  height: 24px;
+}
+
+.script-note-modal__head {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  justify-content: space-between;
+  padding-bottom: 10px;
+  border-bottom: 1px dashed color-mix(in srgb, var(--warning) 50%, var(--border));
+}
+
+.script-note-modal__head h2 {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin: 0;
+  font-size: calc(15px * var(--font-scale));
+  font-weight: 650;
+  letter-spacing: -0.01em;
+}
+
+.script-note-modal__close {
+  padding: 4px;
+}
+
+.script-note-modal__quote {
+  margin-top: 12px;
+  -webkit-line-clamp: 4;
+}
+
+.script-note-modal__input {
+  width: 100%;
+  margin-top: 10px;
+  line-height: 1.65;
+  background: color-mix(in srgb, var(--warning) 9%, var(--bg));
+  resize: vertical;
+}
+
+.script-note-modal__actions {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+  margin-top: 12px;
 }
 
 .settings-view {

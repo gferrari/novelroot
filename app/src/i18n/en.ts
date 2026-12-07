@@ -641,6 +641,10 @@ export const en: Dictionary = {
     readNoTarget: "No target",
     previousScene: "Previous",
     nextScene: "Next",
+    addNote: "Add note",
+    noteDialogTitle: "New note",
+    notePlaceholder: "Write the note, for example: this dialogue feels too flat, it needs work…",
+    noteLine: (line: number) => `Line ${line}`,
     blocks: {
       insert: "Insert",
       dialogue: "Dialogue",
