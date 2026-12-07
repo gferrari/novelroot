@@ -30,7 +30,7 @@ import {
   type ActivityEntry,
 } from "../src/activity.ts";
 import { buildMcpActivation } from "../src/mcp.ts";
-import { searchProject, validateEntityValues, validateProject } from "../src/project.ts";
+import { parseProjectSearch, searchProject, validateEntityValues, validateProject } from "../src/project.ts";
 import {
   SCENE_SCHEMA,
   VOICE_SCHEMA,
@@ -508,6 +508,36 @@ test("search returns stable path, line and text", () => {
   assert.throws(() => parseWorkspaceRelativePath("../outside.md"), /traversal/);
   assert.throws(() => parseWorkspaceRelativePath("C:/outside.md"), /absolutas/);
   assert.equal(isPathWithin("/", "/scene.md"), true);
+});
+
+test("search operators filter path, speaker, phrases, exclusions and regex", () => {
+  const documents = [
+    doc("**Lyra:** No sé dónde estoy.\nOtra línea.\n", 1, "script/c2_01.md"),
+    doc("**Will:** Vamos.\nNo sé dónde estoy.\n", 2, "script/c2_02.md"),
+    doc("Lyra camina.\n", 3, "notes/n1.md"),
+  ];
+
+  assert.deepEqual(searchProject(documents, "path:script/c2 speaker:Lyra"), [
+    { path: "script/c2_01.md", line: 1, text: "**Lyra:** No sé dónde estoy." },
+  ]);
+  assert.deepEqual(searchProject(documents, '"no sé dónde" -vamos'), [
+    { path: "script/c2_01.md", line: 1, text: "**Lyra:** No sé dónde estoy." },
+    { path: "script/c2_02.md", line: 2, text: "No sé dónde estoy." },
+  ]);
+  assert.deepEqual(searchProject(documents, "/^Otra\\s+línea\\.$/"), [
+    { path: "script/c2_01.md", line: 2, text: "Otra línea." },
+  ]);
+  assert.deepEqual(searchProject(documents, "path:notes"), [
+    { path: "notes/n1.md", line: 1, text: "Lyra camina." },
+  ]);
+  assert.deepEqual(parseProjectSearch('path:"script/c2 01" -borrar /Lyra:\\s+/i'), {
+    terms: [],
+    phrases: [],
+    exclude: ["borrar"],
+    path: "script/c2 01",
+    regex: { source: "Lyra:\\s+", flags: "i" },
+  });
+  assert.throws(() => searchProject(documents, "/[/"), /Invalid regular expression/);
 });
 
 test("workspace backup paths mirror content under the internal backup root", () => {

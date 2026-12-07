@@ -15,20 +15,143 @@ export type SearchMatch = {
   text: string;
 };
 
+export type ProjectSearchQuery = {
+  terms: string[];
+  phrases: string[];
+  exclude: string[];
+  path?: string;
+  speaker?: string;
+  regex?: { source: string; flags: string };
+};
+
+const SEARCH_SPEAKER_LABEL = /^\s*(?:[-*+]\s+)?\*\*([^*]+):\*\*/;
+
+function splitSearchTokens(query: string): string[] {
+  const tokens: string[] = [];
+  let current = "";
+  let quote: '"' | "'" | null = null;
+  for (const character of query) {
+    if (quote) {
+      current += character;
+      if (character === quote) quote = null;
+      continue;
+    }
+    if (character === '"' || character === "'") {
+      quote = character;
+      current += character;
+      continue;
+    }
+    if (/\s/.test(character)) {
+      if (current) {
+        tokens.push(current);
+        current = "";
+      }
+      continue;
+    }
+    current += character;
+  }
+  if (current) tokens.push(current);
+  return tokens;
+}
+
+function unquoteSearchToken(value: string): string {
+  const text = value.trim();
+  if (
+    (text.startsWith('"') && text.endsWith('"')) ||
+    (text.startsWith("'") && text.endsWith("'"))
+  ) {
+    return text.slice(1, -1);
+  }
+  return text;
+}
+
+function normalizeSearch(value: string): string {
+  return value
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLocaleLowerCase("es");
+}
+
+/**
+ * Obsidian-style operators over the existing line search: `path:`, `speaker:`,
+ * quoted phrases, `-exclude` and `/regex/flags`. Unknown `key:value` tokens are
+ * searched literally.
+ */
+export function parseProjectSearch(query: string): ProjectSearchQuery {
+  const result: ProjectSearchQuery = { terms: [], phrases: [], exclude: [] };
+  for (const token of splitSearchTokens(query)) {
+    const negative = token.startsWith("-") && token.length > 1;
+    const body = negative ? token.slice(1) : token;
+    const operator = body.match(/^([A-Za-z][A-Za-z0-9_-]*):(.*)$/s);
+    if (operator) {
+      const key = operator[1].toLowerCase();
+      const value = unquoteSearchToken(operator[2]);
+      if (!value) continue;
+      if (key === "path") result.path = value;
+      else if (key === "speaker") result.speaker = value;
+      else result.terms.push(body);
+      continue;
+    }
+    const regex = negative ? null : body.match(/^\/(.*)\/([a-z]*)$/s);
+    if (regex) {
+      if (!result.regex) {
+        result.regex = { source: regex[1], flags: regex[2].replace(/[gy]/g, "") };
+      }
+      continue;
+    }
+    const value = unquoteSearchToken(body);
+    if (!value) continue;
+    if (negative) result.exclude.push(value);
+    else if (/^["']/.test(body)) result.phrases.push(value);
+    else result.terms.push(value);
+  }
+  return result;
+}
+
 export function searchProject(
   documents: readonly Pick<FileDoc, "path" | "content">[],
   query: string,
   limit = 50,
 ): SearchMatch[] {
-  const needle = query.trim().toLocaleLowerCase();
-  if (!needle) return [];
-  const matches: SearchMatch[] = [];
+  const parsed = parseProjectSearch(query);
+  const pathFilter = parsed.path ? normalizeSearch(parsed.path) : null;
+  const speakerFilter = parsed.speaker ? normalizeSearch(parsed.speaker) : null;
+  const contentTerms = [...parsed.terms, ...parsed.phrases].map(normalizeSearch).filter(Boolean);
+  const excluded = parsed.exclude.map(normalizeSearch).filter(Boolean);
+  const expression = parsed.regex
+    ? new RegExp(parsed.regex.source, parsed.regex.flags)
+    : null;
+  const hasContent =
+    contentTerms.length > 0 ||
+    excluded.length > 0 ||
+    expression !== null ||
+    speakerFilter !== null;
   const max = Math.max(1, Math.min(200, Math.trunc(limit) || 50));
+  const matches: SearchMatch[] = [];
+
   for (const doc of documents) {
+    if (pathFilter && !normalizeSearch(doc.path).includes(pathFilter)) continue;
     const lines = doc.content.split(/\r?\n/);
+    if (!hasContent) {
+      matches.push({
+        path: doc.path,
+        line: 1,
+        text: lines.find((line) => line.trim()) ?? "",
+      });
+      if (matches.length >= max) return matches;
+      continue;
+    }
     for (let index = 0; index < lines.length; index += 1) {
-      if (!lines[index].toLocaleLowerCase().includes(needle)) continue;
-      matches.push({ path: doc.path, line: index + 1, text: lines[index] });
+      const line = lines[index];
+      const haystack = normalizeSearch(line);
+      if (excluded.some((term) => haystack.includes(term))) continue;
+      if (speakerFilter) {
+        const label = line.match(SEARCH_SPEAKER_LABEL)?.[1]?.replace(/:$/, "") ?? "";
+        if (!normalizeSearch(label).includes(speakerFilter)) continue;
+      }
+      if (contentTerms.some((term) => !haystack.includes(term))) continue;
+      if (expression && !expression.test(line)) continue;
+      matches.push({ path: doc.path, line: index + 1, text: line });
       if (matches.length >= max) return matches;
     }
   }
