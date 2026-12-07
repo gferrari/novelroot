@@ -291,6 +291,11 @@ export function MatricesView({ workspace, active, onOpenScriptAt }: MatricesView
                           {t.matrices.ambiguous}
                         </span>
                       )}
+                      {row.speakerMatch === "alias" && (
+                        <span className="matrix-tag" title={row.characterIds.join(", ")}>
+                          → {row.characterIds.join(", ")}
+                        </span>
+                      )}
                     </td>
                     <td className="matrix-text">{row.text}</td>
                     <td className="matrix-text matrix-text--context">{row.previous?.text ?? "—"}</td>

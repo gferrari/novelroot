@@ -1,11 +1,14 @@
 import {
   buildMatrixIndex,
   matrixSceneValues,
+  speakerAliasesFromConfig,
   type MatrixIndex,
   type MatrixScriptInput,
 } from "../../../core/src/matrices.ts";
 import { parseMediaIndex } from "../../../core/src/media.ts";
+import { parseWorkspaceConfig } from "../../../core/src/schema/workspaceSchemas.ts";
 import { listEntities } from "./schema/entity";
+import { readWorkspaceConfigDocument } from "./schema/workspaceConfig";
 import type { WorkspaceSchemas } from "./schema/workspaceSchemas";
 import { listDir, readText } from "./tauri";
 
@@ -34,13 +37,14 @@ export async function loadMatrixWorkspaceData(
   schemas: WorkspaceSchemas,
 ): Promise<MatrixWorkspaceData> {
   const scriptFolder = schemas.scene.folder.replace(/structure$/, "script");
-  const [scenes, cast, notes, locations, scriptEntries, mediaDoc] = await Promise.all([
+  const [scenes, cast, notes, locations, scriptEntries, mediaDoc, configDoc] = await Promise.all([
     listEntities(`${workspace}/${schemas.scene.folder}`, schemas.scene),
     listEntities(`${workspace}/${schemas.character.folder}`, schemas.character).catch(() => []),
     listEntities(`${workspace}/${schemas.note.folder}`, schemas.note).catch(() => []),
     listEntities(`${workspace}/${schemas.location.folder}`, schemas.location).catch(() => []),
     listDir(`${workspace}/${scriptFolder}`).catch(() => []),
     readText(`${workspace}/media/index.json`).catch(() => null),
+    readWorkspaceConfigDocument(workspace),
   ]);
 
   const scriptDocs = await Promise.all(
@@ -77,6 +81,12 @@ export async function loadMatrixWorkspaceData(
     }
   }
 
+  const speakerAliases = configDoc
+    ? speakerAliasesFromConfig(
+        (parseWorkspaceConfig(configDoc.content) as { speakerAliases?: unknown }).speakerAliases,
+      )
+    : {};
+
   const index = buildMatrixIndex({
     scenes: scenes.map((scene) => ({
       id: scene.id,
@@ -102,6 +112,7 @@ export async function loadMatrixWorkspaceData(
       name: String(entry.values.name || entry.id),
     })),
     media,
+    speakerAliases,
   });
 
   return { index, scriptCount: scripts.length };
