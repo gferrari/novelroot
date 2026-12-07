@@ -18,6 +18,7 @@ import { type MediaAsset, type MediaKind, type MediaRole } from "../../../core/s
 import { EmptyState } from "../components/EmptyState";
 import { AssignBackgroundDialog } from "../components/AssignBackgroundDialog";
 import { MediaAssetPreview } from "../components/MediaAssetPreview";
+import { MediaUsage } from "../components/MediaUsage";
 import { MediaImportDialog } from "../components/MediaImportDialog";
 import { ImageCropDialog } from "../components/ImageCropDialog";
 import { useConfirm } from "../components/ConfirmProvider";
@@ -31,6 +32,7 @@ type MediaViewProps = {
   workspace: string;
   active: boolean;
   resetSignal: number;
+  onOpenPath?: (path: string) => void;
 };
 
 type Filter = "all" | "background" | "character" | "audio";
@@ -41,7 +43,7 @@ type ImportState = {
   file: File | null;
 };
 
-export function MediaView({ workspace, active, resetSignal }: MediaViewProps) {
+export function MediaView({ workspace, active, resetSignal, onOpenPath }: MediaViewProps) {
   const { t, locale } = useI18n();
   const confirm = useConfirm();
   const { resetStatus } = useStatus();
@@ -370,6 +372,12 @@ export function MediaView({ workspace, active, resetSignal }: MediaViewProps) {
                   {draft.width && draft.height && <div><dt>{t.media.dimensions}</dt><dd>{draft.width} × {draft.height}</dd></div>}
                   <div><dt>{t.media.updated}</dt><dd>{new Date(draft.updatedAt).toLocaleString(locale)}</dd></div>
                 </dl>
+                <MediaUsage
+                  workspace={workspace}
+                  assetId={selected.id}
+                  kind={selected.kind}
+                  onOpenPath={onOpenPath}
+                />
                 <input
                   ref={replaceInput}
                   type="file"

@@ -535,6 +535,8 @@ export const es = {
     voiceEmptyBody: "Creá la hoja y escribí cómo suena.",
     createVoice: "Crear voz",
     rolePlaceholder: "qué lugar ocupa en la trama",
+    appearances: "Aparece en",
+    appearancesEmpty: "No hay escenas con diálogo suyo en los guiones.",
   },
   locations: {
     eyebrow: "Locaciones",
@@ -859,6 +861,8 @@ export const es = {
     file: "Archivo",
     dimensions: "Dimensiones",
     updated: "Modificado",
+    usageTitle: "Usado en",
+    usageEmpty: "Ninguna escena lo referencia.",
     rebuiltTitle: "Índice reconstruido parcialmente",
     rebuiltBody: "Faltaba media/index.json. Se recuperaron los archivos encontrados, pero tags, fuentes y licencias no se pueden inferir. Guardá un cambio para crear el índice.",
     conflictTitle: "El índice cambió externamente",

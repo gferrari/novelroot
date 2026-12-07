@@ -7,6 +7,7 @@ import {
   Users,
 } from "lucide-react";
 import { useConfirm } from "../components/ConfirmProvider";
+import { CharacterAppearances } from "../components/CharacterAppearances";
 import { EmptyState } from "../components/EmptyState";
 import { SegmentedTabs } from "../components/SegmentedTabs";
 import { TAB_ICONS } from "../components/tabIcons";
@@ -458,31 +459,38 @@ export function CastView({
                       />
                     </>
                   ) : (
-                    <EntityReadView
-                      schema={characterSchema}
-                      values={character.values}
-                      identity={
-                        <>
-                          <ImageDropzone
-                            workspace={workspace}
-                            kind="character"
-                            entityId={selected.id}
-                            name={String(character.values.name || selected.title)}
-                            value={String(character.values.portrait || "")}
-                            variant="portrait"
-                            disabled={character.state === "saving"}
-                            onChange={updatePortrait}
-                          />
-                          <div className="entity-read__identity-text">
-                            <h2>{String(character.values.name || selected.title)}</h2>
-                            <div className="entity-read__identity-meta">
-                              <span>{String(character.values.age || "—")}</span>
-                              <span>{statusLabel(character.values.status)}</span>
+                    <>
+                      <EntityReadView
+                        schema={characterSchema}
+                        values={character.values}
+                        identity={
+                          <>
+                            <ImageDropzone
+                              workspace={workspace}
+                              kind="character"
+                              entityId={selected.id}
+                              name={String(character.values.name || selected.title)}
+                              value={String(character.values.portrait || "")}
+                              variant="portrait"
+                              disabled={character.state === "saving"}
+                              onChange={updatePortrait}
+                            />
+                            <div className="entity-read__identity-text">
+                              <h2>{String(character.values.name || selected.title)}</h2>
+                              <div className="entity-read__identity-meta">
+                                <span>{String(character.values.age || "—")}</span>
+                                <span>{statusLabel(character.values.status)}</span>
+                              </div>
                             </div>
-                          </div>
-                        </>
-                      }
-                    />
+                          </>
+                        }
+                      />
+                      <CharacterAppearances
+                        workspace={workspace}
+                        characterId={selected.id}
+                        onOpenScript={onOpenSource}
+                      />
+                    </>
                   )}
                 </div>
               </section>

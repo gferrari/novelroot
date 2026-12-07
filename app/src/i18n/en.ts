@@ -524,6 +524,8 @@ export const en: Dictionary = {
     voiceEmptyBody: "Create the voice sheet and describe how they sound.",
     createVoice: "Create voice",
     rolePlaceholder: "their place in the plot",
+    appearances: "Appears in",
+    appearancesEmpty: "No scenes with their dialogue in the scripts.",
   },
   locations: {
     eyebrow: "Locations",
@@ -841,6 +843,8 @@ export const en: Dictionary = {
     file: "File",
     dimensions: "Dimensions",
     updated: "Modified",
+    usageTitle: "Used in",
+    usageEmpty: "No scene references it.",
     rebuiltTitle: "Index partially rebuilt",
     rebuiltBody: "media/index.json was missing. Files were recovered, but tags, sources and licenses cannot be inferred. Save a change to create the index.",
     conflictTitle: "The index changed externally",

@@ -4636,3 +4636,95 @@ html.block-dragging * {
   margin: 8px 0 0;
   padding-left: 18px;
 }
+
+/* Read-mode cross references: character appearances and Media usage */
+.character-appearances__list,
+.media-usage__list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.character-appearances__row,
+.media-usage__row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 5px 6px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 0.82rem;
+  text-align: left;
+  cursor: pointer;
+}
+.character-appearances__row:hover,
+.media-usage__row:hover {
+  background: var(--surface-hover);
+  color: var(--text);
+}
+.character-appearances__chapter {
+  color: var(--accent);
+  font-size: 0.72rem;
+  white-space: nowrap;
+}
+.character-appearances__title,
+.media-usage__title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.character-appearances__count {
+  font-variant-numeric: tabular-nums;
+}
+.media-usage {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 14px;
+}
+.media-usage h3 {
+  margin: 0;
+  font-size: 0.85rem;
+}
+.media-usage__row:disabled {
+  cursor: default;
+}
+
+/* Obsidian-style hover preview for script targets */
+.hover-preview {
+  display: inline;
+}
+.hover-preview__card {
+  position: fixed;
+  z-index: 90;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  width: 320px;
+  padding: 10px 12px;
+  border: 1px solid var(--border-strong);
+  border-radius: 8px;
+  background: var(--bg-elevated);
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.35);
+  pointer-events: none;
+  font-size: 0.8rem;
+}
+.hover-preview__subtitle {
+  color: var(--accent);
+  font-size: 0.7rem;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+.hover-preview__body {
+  overflow: hidden;
+  max-height: 140px;
+  color: var(--text-muted);
+}

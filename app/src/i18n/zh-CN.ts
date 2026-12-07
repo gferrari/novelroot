@@ -516,6 +516,8 @@ export const zhCN: Dictionary = {
     voiceEmptyBody: "创建文风卡，描述他们说话的方式。",
     createVoice: "创建文风",
     rolePlaceholder: "在剧情中的作用",
+    appearances: "出场场景",
+    appearancesEmpty: "脚本中没有该角色的对白场景。",
   },
   locations: {
     eyebrow: "地点",
@@ -824,6 +826,8 @@ export const zhCN: Dictionary = {
     file: "文件",
     dimensions: "尺寸",
     updated: "已修改",
+    usageTitle: "使用于",
+    usageEmpty: "没有场景引用它。",
     rebuiltTitle: "索引已部分重建",
     rebuiltBody: "缺少 media/index.json。已恢复找到的文件，但无法推断标签、来源和许可证。保存一项更改以创建索引。",
     conflictTitle: "索引已被外部更改",

@@ -603,7 +603,7 @@ function NovelRootApp() {
           resetSignal={homeRequest}
         />
       ) : view === "media" ? (
-        <MediaView workspace={workspace} active={active} resetSignal={homeRequest} />
+        <MediaView workspace={workspace} active={active} resetSignal={homeRequest} onOpenPath={(path) => void openFile(path)} />
       ) : (
         <ScriptListView
           workspace={workspace}
