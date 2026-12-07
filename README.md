@@ -5,8 +5,9 @@
 [Download the Windows x64 portable build](https://github.com/gferrari/novelroot/releases/tag/v0.1.0-alpha.1)
 
 A local-first desktop workspace for visual novels, built on plain Markdown. Bible, structure,
-script, cast, locations, documents and Media share the same files—without a proprietary project
-format, engine runtime or LLM calls. The UI is available in Spanish, English and Simplified Chinese.
+script with anchored reading notes, cast, locations, documents and Media share the same
+files—without a proprietary project format, engine runtime or LLM calls. The UI is available in
+Spanish, English and Simplified Chinese.
 
 NovelRoot organises, displays and saves the Markdown. It does not call an LLM and does not implement a
 VN runtime. An agent in your session can read and write the same files from disk; engine-specific
@@ -16,7 +17,8 @@ exporters can be added as external tools.
 
 NovelRoot has eight content sections, a Projects Center, workspace creation/switching, open-file
 watching, serialized writes, autosave, Media, project custom-field settings, safe script conditions,
-flow maps, simulation and a desktop-style application menu. **The Midnight Relay** is the only
+flow maps, simulation, Kindle-style reading notes anchored to script excerpts, and a desktop-style
+application menu. **The Midnight Relay** is the only
 versioned demo. The Windows executable builds with `tauri:build --no-bundle`; installer generation
 and release signing are separate decisions. See [`docs/status.md`](docs/status.md).
 
@@ -28,6 +30,10 @@ Existing NovelMark workspaces remain supported: `novelmark.json`, `.novelmark/`,
 
 - **Markdown first:** your files stay readable and editable outside the app.
 - **One source of truth:** Read, Edit and .md Source work over the same content.
+- **Reading notes:** while reading a script, select any passage to pin a note to it. The note is
+  stored like any other note in `notes/` with its script, line and exact excerpt, renders as a
+  highlight in reading mode, and opens as a closable sticky note. An MCP agent can read it, apply
+  the requested edit to that passage and mark it done.
 - **Portable by design:** projects, Media and backups travel with your workspace folder.
 - **Optional MCP:** an agent can work on the same workspace without a proprietary database.
 
@@ -40,6 +46,10 @@ Existing NovelMark workspaces remain supported: `novelmark.json`, `.novelmark/`,
 **Script map — branches and endings derived from Markdown.**
 
 ![NovelRoot script map for The Midnight Relay](docs/images/novelroot-script-map.png)
+
+**Reading notes — select a passage, leave a note, find it highlighted later (tap it for the sticky).**
+
+![Reading mode with an anchored note highlight and its sticky note](docs/images/reading-notes.jpg)
 
 **Media — portable backgrounds, portraits and audio inside the workspace.**
 
