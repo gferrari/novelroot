@@ -183,6 +183,8 @@ relacional derivada: leen el Markdown existente y nunca lo reescriben para pobla
   sigue funcionando en memoria).
 - El hablante se resuelve por nombre/id exacto, prefijo único o ambigüedad explícita: `Lyra` puede
   devolver `lyra-original` y `lyra-replica` a la vez, nunca una atribución inventada.
+  `speakerAliases` en `novelroot.json` (`{ "Lyra": ["lyra-replica"] }`) resuelve la etiqueta antes de
+  esa heurística; un alias que apunta a un id ausente de `cast/` se reporta como chequeo.
 - Las notas ancladas (`target` de guion, `anchorLine`, `anchorText`) se cruzan con la fila de diálogo
   correspondiente y exponen `id` y `status`.
 - Los chequeos sólo cubren datos que el índice conoce: locación sin entidad, `bg_*`/sonido ausente del

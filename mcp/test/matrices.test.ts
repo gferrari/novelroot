@@ -80,7 +80,13 @@ beforeAll(async () => {
   for (const folder of ["structure", "script", "cast", "style", "locations", "documents", "notes", "media"]) {
     await fs.mkdir(path.join(root, folder), { recursive: true });
   }
-  await write("novelroot.json", JSON.stringify({ name: "Matrices" }));
+  await write("novelroot.json", JSON.stringify({
+    name: "Matrices",
+    speakerAliases: {
+      Lyra: ["lyra-replica"],
+      "La de abajo": ["lyra-original"],
+    },
+  }));
   await write("structure/a.md", "---\nid: a\ntype: scene\ntitle: \"1. Uno\"\nchapter: 1\nlocation: Casa\nbackground: bg_room\n---\n\n# 1. Uno\n\n## Summary\n\nPrimera.\n");
   await write("structure/b.md", "---\nid: b\ntype: scene\ntitle: \"2. Dos\"\nchapter: 2\nlocation: Faro\nbackground: bg_missing\n---\n\n# 2. Dos\n");
   await write("script/a.md", SCRIPT_A);
@@ -152,16 +158,17 @@ describe("MCP matrix tools", () => {
       line: 3,
       speaker: "Lyra",
       text: "No sé dónde estoy.",
-      speakerMatch: "ambiguous",
-      characterIds: ["lyra-original", "lyra-replica"],
+      speakerMatch: "alias",
+      characterIds: ["lyra-replica"],
     });
     expect(row.previous).toBeNull();
     expect((row.next as Record<string, unknown>).type).toBe("narration");
     expect(row.notes).toEqual([
       expect.objectContaining({ id: "note-a", status: "open", anchorLine: 3 }),
     ]);
-    expect(rows.ambiguousSpeakers).toEqual([
-      expect.objectContaining({ speaker: "Lyra", characterIds: ["lyra-original", "lyra-replica"] }),
+    expect(rows.ambiguousSpeakers).toEqual([]);
+    expect(rows.speakers).toEqual([
+      expect.objectContaining({ speaker: "Lyra", match: "alias", characterIds: ["lyra-replica"] }),
     ]);
 
     const will = await call("list_dialogue_rows", { characterId: "will" });

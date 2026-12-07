@@ -29,6 +29,7 @@ import {
   filterMatrixScenes,
   matrixSceneValues,
   parseMatrixScript,
+  speakerAliasesFromConfig,
   type MatrixCheck,
   type MatrixBlockRef,
   type MatrixDialogueFilters,
@@ -634,6 +635,12 @@ export class WorkspaceService {
    */
   private async matrixData(): Promise<{ index: MatrixIndex; revision: string }> {
     const schemas = await this.schemas();
+    const config = await this.config();
+    const speakerAliases = speakerAliasesFromConfig(
+      config && typeof config === "object" && !Array.isArray(config)
+        ? (config as { speakerAliases?: unknown }).speakerAliases
+        : undefined,
+    );
     const documents = await this.markdownDocuments();
     const folderOf = (doc: FileDoc) => normalizePath(doc.path).split("/")[0];
     const idOf = (docPath: string) =>
@@ -734,7 +741,7 @@ export class WorkspaceService {
       if (!isNotFound(error)) throw error;
     }
 
-    const index = buildMatrixIndex({ scenes, scripts, cast, notes, locations, media });
+    const index = buildMatrixIndex({ scenes, scripts, cast, notes, locations, media, speakerAliases });
     return { index, revision: projectRevision(revisionEntries) };
   }
 
