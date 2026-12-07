@@ -9,7 +9,10 @@
 import { parseScript, type ScriptBlock, type ScriptDocument } from "./scriptBlocks.ts";
 import { parseSetLiteral, type RuntimeValue } from "./runtime.ts";
 
-export type MatrixSpeakerMatch = "exact" | "prefix" | "ambiguous" | "none";
+export type MatrixSpeakerMatch = "exact" | "prefix" | "ambiguous" | "alias" | "none";
+
+/** Explicit speaker label -> character ids, read from novelroot.json. */
+export type MatrixSpeakerAliases = Record<string, string[]>;
 
 export type MatrixSceneValues = {
   id: string;
@@ -233,6 +236,7 @@ export type MatrixCheckCode =
   | "missingBackground"
   | "missingSound"
   | "jumpTargetMissing"
+  | "missingAliasTarget"
   | "stateTypeConflict"
   | "stateDiscontinuity"
   | "stateUnknownBase"
@@ -288,6 +292,7 @@ export type MatrixBuildInput = {
   notes?: readonly MatrixNoteInput[];
   locations?: readonly MatrixLocationInput[];
   media?: readonly MatrixMediaInput[];
+  speakerAliases?: MatrixSpeakerAliases;
 };
 
 const CHAPTER_INFINITY = Number.POSITIVE_INFINITY;
@@ -447,12 +452,45 @@ function normalizePerson(value: string): string {
     .trim();
 }
 
+/**
+ * Reads `speakerAliases` from novelroot.json: explicit label -> character ids.
+ * Invalid ids are configuration errors; empty targets are ignored.
+ */
+export function speakerAliasesFromConfig(value: unknown): MatrixSpeakerAliases {
+  if (value === undefined || value === null) return {};
+  if (typeof value !== "object" || Array.isArray(value)) {
+    throw new Error('speakerAliases debe ser un objeto {"Hablante": ["id"]}.');
+  }
+  const aliases: MatrixSpeakerAliases = {};
+  for (const [speaker, target] of Object.entries(value as Record<string, unknown>)) {
+    const key = normalizePerson(speaker);
+    if (!key) continue;
+    const entries = (Array.isArray(target) ? target : [target])
+      .map((entry) => (typeof entry === "string" ? entry.trim() : ""))
+      .filter(Boolean);
+    if (entries.length === 0) continue;
+    for (const id of entries) {
+      if (!/^[A-Za-z0-9][A-Za-z0-9_-]*$/.test(id)) {
+        throw new Error(`speakerAliases: id inválido «${id}» para «${speaker}».`);
+      }
+    }
+    aliases[key] = [...new Set([...(aliases[key] ?? []), ...entries])].sort();
+  }
+  return aliases;
+}
+
 export function resolveMatrixSpeaker(
   speaker: string,
   cast: readonly MatrixCastInput[],
+  aliases: MatrixSpeakerAliases = {},
 ): { characterIds: string[]; match: MatrixSpeakerMatch } {
   const needle = normalizePerson(speaker);
   if (!needle) return { characterIds: [], match: "none" };
+
+  const aliased = aliases[needle];
+  if (aliased?.length) {
+    return { characterIds: [...aliased].sort(), match: "alias" };
+  }
 
   const exact = cast
     .filter(
@@ -663,6 +701,8 @@ function buildChecks(
   locations: readonly MatrixLocationInput[] | undefined,
   media: readonly MatrixMediaInput[] | undefined,
   scriptIds: ReadonlySet<string>,
+  cast: readonly MatrixCastInput[],
+  speakerAliases: MatrixSpeakerAliases,
   ledgerWarnings: readonly MatrixCheck[],
 ): MatrixCheck[] {
   const checks: MatrixCheck[] = [];
@@ -737,6 +777,21 @@ function buildChecks(
   }
 
   const sceneIds = new Set(scenes.map((scene) => scene.id));
+  if (cast.length > 0) {
+    const characterIds = new Set(cast.map((entry) => entry.id));
+    for (const [speaker, targets] of Object.entries(speakerAliases)) {
+      for (const target of targets) {
+        if (characterIds.has(target)) continue;
+        checks.push({
+          severity: "warning",
+          code: "missingAliasTarget",
+          key: speaker,
+          value: target,
+          message: `El alias de «${speaker}» apunta a «${target}», que no está en cast/.`,
+        });
+      }
+    }
+  }
   for (const jump of jumps) {
     const target = jump.target?.trim();
     if (!target || sceneIds.has(target) || scriptIds.has(target)) continue;
@@ -758,6 +813,7 @@ function buildChecks(
 
 export function buildMatrixIndex(input: MatrixBuildInput): MatrixIndex {
   const cast = input.cast ?? [];
+  const speakerAliases = input.speakerAliases ?? {};
   const scenes = [...input.scenes].sort((a, b) =>
     compareMatrixScenes(
       { chapter: String(a.values.chapter ?? ""), title: a.values.title || a.id, id: a.id },
@@ -818,7 +874,7 @@ export function buildMatrixIndex(input: MatrixBuildInput): MatrixIndex {
       row.dialogueCount = parsed.dialogue.length;
     }
     for (const entry of parsed.dialogue) {
-      const resolution = resolveMatrixSpeaker(entry.speaker, cast);
+      const resolution = resolveMatrixSpeaker(entry.speaker, cast, speakerAliases);
       dialogue.push({
         ...entry,
         chapter,
@@ -872,6 +928,8 @@ export function buildMatrixIndex(input: MatrixBuildInput): MatrixIndex {
     input.locations,
     input.media,
     scriptIds,
+    cast,
+    speakerAliases,
     warnings,
   );
 

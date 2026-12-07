@@ -8,6 +8,7 @@ import {
   matrixNoteSceneKey,
   parseMatrixScript,
   resolveMatrixSpeaker,
+  speakerAliasesFromConfig,
 } from "../src/matrices.ts";
 
 const SCRIPT = `# Escena
@@ -84,6 +85,49 @@ test("resolveMatrixSpeaker is exact, unique-prefix or explicitly ambiguous", () 
     characterIds: [],
     match: "none",
   });
+});
+
+test("speaker aliases are explicit config and resolve before prefix matching", () => {
+  const cast = [
+    { id: "lyra-replica", name: "Lyra réplica" },
+    { id: "lyra-original", name: "Lyra original" },
+  ];
+  const aliases = speakerAliasesFromConfig({
+    Lyra: ["lyra-replica"],
+    "La de abajo": "lyra-original",
+    Nadie: [],
+  });
+  assert.deepEqual(aliases, {
+    lyra: ["lyra-replica"],
+    "la de abajo": ["lyra-original"],
+  });
+  assert.deepEqual(resolveMatrixSpeaker("Lyra", cast, aliases), {
+    characterIds: ["lyra-replica"],
+    match: "alias",
+  });
+  assert.deepEqual(resolveMatrixSpeaker("Lyra", cast), {
+    characterIds: ["lyra-original", "lyra-replica"],
+    match: "ambiguous",
+  });
+  assert.throws(() => speakerAliasesFromConfig(["nope"]), /speakerAliases/);
+  assert.throws(() => speakerAliasesFromConfig({ Lyra: ["../escape"] }), /id inválido/);
+});
+
+test("alias targets missing from cast are reported without inventing characters", () => {
+  const index = buildMatrixIndex({
+    scenes: [{ id: "a", path: "structure/a.md", values: { id: "a", title: "A", chapter: "1" } }],
+    scripts: [{ sceneId: "a", path: "script/a.md", content: "# A\n\n**Lyra:** Hola.\n" }],
+    cast: [{ id: "lyra-replica", name: "Lyra réplica" }],
+    speakerAliases: speakerAliasesFromConfig({
+      Lyra: ["lyra-replica", "lyra-fantasma"],
+    }),
+  });
+  assert.deepEqual(index.dialogue[0].characterIds, ["lyra-fantasma", "lyra-replica"]);
+  assert.equal(index.dialogue[0].speakerMatch, "alias");
+  assert.equal(
+    index.checks.some((check) => check.code === "missingAliasTarget" && check.value === "lyra-fantasma"),
+    true,
+  );
 });
 
 test("matrixNoteSceneKey accepts script paths and bare scene ids", () => {
