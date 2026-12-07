@@ -893,3 +893,27 @@ test("project validation follows implicit scene order for reachability", () => {
     false,
   );
 });
+
+test("orphan scripts do not become the implicit start scene", () => {
+  const scenes = [
+    { id: "a", title: "1.1 A", chapter: "1" },
+    { id: "b", title: "1.2 B", chapter: "1" },
+  ];
+  const scripts = [
+    { sceneId: "a0_orphan", content: "Huérfano.\n" },
+    { sceneId: "a", content: "Hola.\n" },
+    { sceneId: "b", content: "Fin.\n" },
+  ];
+  const report = validateRuntimeScripts({ sceneIds: ["a", "b"], scenes, scripts });
+  const unreachable = report.issues
+    .filter((issue) => issue.code === "unreachableScene")
+    .map((issue) => issue.sceneId);
+  // Regression: with the orphan as implicit start, "a" and "b" were both
+  // flagged unreachable. Starting at the first real scene leaves none.
+  assert.deepEqual(unreachable, []);
+
+  const simulated = simulateScript({ scenes, scripts });
+  // Starts at the first real scene; the orphan may still be reached last by
+  // the implicit chain, but it must not be the entry point.
+  assert.equal(simulated.trace[0]?.sceneId, "a");
+});

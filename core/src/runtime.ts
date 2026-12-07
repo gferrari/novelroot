@@ -642,8 +642,17 @@ export function simulateScript(options: SimulateScriptOptions): SimulationResult
       : [],
   );
   const trace: SimulationTraceEntry[] = [];
+  // Orphan scripts (no scene sheet) get synthetic refs that sort first
+  // (empty chapter); never let one become the implicit start while real
+  // scenes with scripts exist.
+  const knownSceneIds = new Set((options.scenes ?? []).map((scene) => scene.id));
   const start =
     options.startScene?.trim() ||
+    (options.scenes
+      ? orderedScenes.find(
+          (scene) => knownSceneIds.has(scene.id) && compilation.byScene.has(scene.id),
+        )?.id
+      : undefined) ||
     (options.scenes
       ? orderedScenes.find((scene) => compilation.byScene.has(scene.id))?.id
       : undefined) ||
@@ -1064,6 +1073,13 @@ export function validateRuntimeScripts(
   const sceneIds = new Set<string>(options.sceneIds ?? []);
   for (const scene of options.scenes ?? []) sceneIds.add(scene.id);
   for (const script of compilation.scripts) sceneIds.add(script.sceneId);
+  // Scenes that actually exist (sheet or explicit id list). Orphan scripts
+  // are added to sceneIds above for target checks, but they must not become
+  // the implicit start: their synthetic refs sort first (empty chapter).
+  const knownSceneIds = new Set<string>([
+    ...(options.sceneIds ?? []),
+    ...(options.scenes ?? []).map((scene) => scene.id),
+  ]);
   const sceneRefs = new Map<string, FlowSceneRef>();
   for (const scene of options.scenes ?? []) sceneRefs.set(scene.id, scene);
   for (const sceneId of sceneIds) {
@@ -1074,7 +1090,10 @@ export function validateRuntimeScripts(
   const orderedScenes = sortFlowScenes([...sceneRefs.values()]);
   const start =
     options.startScene?.trim() ||
-    orderedScenes[0]?.id ||
+    orderedScenes.find(
+      (scene) => knownSceneIds.has(scene.id) && compilation.byScene.has(scene.id),
+    )?.id ||
+    orderedScenes.find((scene) => knownSceneIds.has(scene.id))?.id ||
     firstScene(compilation.scripts) ||
     "";
   if (start && !sceneIds.has(start)) {

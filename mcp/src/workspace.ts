@@ -1305,7 +1305,36 @@ export class WorkspaceService {
     }
     const restored = await this.fs.metadata(await this.fs.resolve(relativePath));
     await recordActivity(this.fs, relativePath, "agent", "create", restored.mtimeMs);
-    return { kind: "restored", type, path: relativePath };
+
+    // A scene is sheet + script: restoring the sheet also brings its script
+    // back (same archive stamp first, then any other _archivo stamp).
+    let script: { from: string; to: string } | null = null;
+    if (type === "scene") {
+      const fileName = relativePath.split("/").pop() ?? "";
+      const scriptRelativePath = `script/${fileName}`;
+      const scriptPresent = await this.pathExists(scriptRelativePath);
+      if (!scriptPresent) {
+        const archivedScript = await this.findArchivedScript(archivedPath);
+        if (archivedScript) {
+          const scriptResult = await this.fs.restore(
+            await this.fs.resolve(archivedScript),
+            await this.fs.resolve(scriptRelativePath),
+          );
+          if (scriptResult.kind === "exists") {
+            return { kind: "error", code: "alreadyExists", message: `Ya existe ${scriptRelativePath}.` };
+          }
+          const restoredScript = await this.fs.metadata(await this.fs.resolve(scriptRelativePath));
+          await recordActivity(this.fs, scriptRelativePath, "agent", "create", restoredScript.mtimeMs);
+          script = { from: archivedScript, to: scriptRelativePath };
+        }
+      }
+    }
+    return {
+      kind: "restored",
+      type,
+      path: relativePath,
+      ...(script ? { script } : {}),
+    };
   }
 
   async archiveEntity(locator: EntityLocator): Promise<Record<string, unknown>> {
@@ -1316,12 +1345,69 @@ export class WorkspaceService {
     const destination = await this.fs.archive(absolutePath, this.fs.root);
     this.cache.delete(absolutePath);
     await recordActivity(this.fs, relativePath, "agent", "archive", loaded.doc.mtimeMs);
+
+    // A scene is sheet + script: archive both or the script stays orphaned.
+    let script: { from: string; to: string } | null = null;
+    if (locator.type === "scene") {
+      const fileName = relativePath.split("/").pop() ?? "";
+      const scriptRelativePath = `script/${fileName}`;
+      const scriptAbsolute = await this.fs.resolve(scriptRelativePath);
+      let scriptMtimeMs: number | null = null;
+      try {
+        scriptMtimeMs = (await this.fs.metadata(scriptAbsolute)).mtimeMs;
+      } catch (error) {
+        if (!isNotFound(error)) throw error;
+      }
+      if (scriptMtimeMs !== null) {
+        const scriptDestination = await this.fs.archive(scriptAbsolute, this.fs.root);
+        this.cache.delete(scriptAbsolute);
+        await recordActivity(this.fs, scriptRelativePath, "agent", "archive", scriptMtimeMs);
+        script = { from: this.fs.relative(scriptDestination), to: scriptRelativePath };
+      }
+    }
     return {
       kind: "archived",
       type: locator.type,
       id: String(loaded.values.id),
       to: this.fs.relative(destination),
+      ...(script ? { script } : {}),
     };
+  }
+
+  private async pathExists(relativePath: string): Promise<boolean> {
+    try {
+      await this.fs.metadata(await this.fs.resolve(relativePath));
+      return true;
+    } catch (error) {
+      if (isNotFound(error)) return false;
+      throw error;
+    }
+  }
+
+  /** Archived script paired with a scene sheet: same stamp first, then newest stamp. */
+  private async findArchivedScript(archivedScenePath: string): Promise<string | null> {
+    const segments = parseWorkspaceRelativePath(archivedScenePath).segments;
+    const stamp = segments[1] ?? "";
+    const fileName = segments.slice(3).join("/");
+    if (!fileName) return null;
+    const sameStamp = `_archivo/${stamp}/script/${fileName}`;
+    if (await this.pathExists(sameStamp)) return sameStamp;
+    let stamps: DirEntry[] = [];
+    try {
+      stamps = await this.fs.list(await this.fs.resolve("_archivo"));
+    } catch (error) {
+      if (!isNotFound(error)) throw error;
+      return null;
+    }
+    const ordered = stamps
+      .filter((entry) => entry.isDir)
+      .sort((a, b) => b.mtimeMs - a.mtimeMs);
+    for (const entry of ordered) {
+      const candidate = `_archivo/${entry.name}/script/${fileName}`;
+      if (candidate === sameStamp) continue;
+      if (await this.pathExists(candidate)) return candidate;
+    }
+    return null;
   }
 
   private assertSafeId(id: string): void {

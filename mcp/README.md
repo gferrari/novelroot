@@ -157,6 +157,9 @@ El cliente debe soportar transporte stdio. No uses una URL ni un puerto.
   `replace_lines`, `full`) sin reenviar todo el archivo. `replace_text` inserta el texto nuevo
   literalmente, sin interpretar `$&`, `$1`, ``$` ``, `$'` ni `$$`.
 - `archive_entity`: mueve la entidad a `_archivo/<timestamp>/<ruta-relativa>`. Nunca la borra.
+  Una escena archiva su ficha y su guion juntos (la respuesta trae `script.from/to`), y
+  `restore_archive` devuelve los dos: busca el guion en el mismo stamp y, si no, en cualquier
+  otro stamp de `_archivo/`.
 - `get_scene_matrix`: una fila por escena en orden de capítulo/título con ficha, locación, guion,
   conteos y chequeos derivados; filtra por `chapter`, `location` o `character` y proyecta con `fields`.
 - `list_dialogue_rows`: intervenciones de un `characterId` con escena, bloque, línea, texto, bloque

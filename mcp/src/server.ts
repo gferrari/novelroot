@@ -319,7 +319,7 @@ export function createMcpServer(fs: NodeWorkspaceFileSystem): McpServer {
 
   server.registerTool("restore_archive", {
     title: "Restaurar archivado",
-    description: "Mueve un archivo de _archivo/ a su ruta original sin sobrescribir.",
+    description: "Mueve un archivo de _archivo/ a su ruta original sin sobrescribir. Con una escena restaura también su guion archivado.",
     inputSchema: {
       type: entityType,
       archivedPath: z.string().min(1).describe("Ruta _archivo/<timestamp>/<carpeta>/<archivo>."),
@@ -334,7 +334,7 @@ export function createMcpServer(fs: NodeWorkspaceFileSystem): McpServer {
 
   server.registerTool("archive_entity", {
     title: "Archivar entidad",
-    description: "Mueve la entidad a _archivo/ sin borrarla.",
+    description: "Mueve la entidad a _archivo/ sin borrarla. Una escena archiva ficha y guion juntos.",
     inputSchema: { type: entityType, id: entityId, path: relativePath },
     annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false },
   }, async ({ type, id, path }) => {

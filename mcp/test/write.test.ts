@@ -310,6 +310,28 @@ describe("MCP save and archive", () => {
     expect(await read("notes/nota.md")).toBe(before);
   });
 
+  it("archivar una escena mueve ficha y guion juntos, y restaurar devuelve los dos", async () => {
+    const sceneBefore = await read("structure/e1_4.md");
+    const scriptBefore = await read("script/e1_4.md");
+    const { data } = await callOk("archive_entity", { type: "scene", id: "e1_4" });
+    const script = data.script as { from: string; to: string };
+    expect(data.kind).toBe("archived");
+    expect(data.to).toMatch(/^_archivo\/\d+(?:-\d+)?\/structure\/e1_4\.md$/);
+    expect(script.to).toBe("script/e1_4.md");
+    expect(script.from).toMatch(/^_archivo\/\d+(?:-\d+)?\/script\/e1_4\.md$/);
+    await expect(fs.stat(path.join(root, "structure/e1_4.md"))).rejects.toMatchObject({ code: "ENOENT" });
+    await expect(fs.stat(path.join(root, "script/e1_4.md"))).rejects.toMatchObject({ code: "ENOENT" });
+    expect(await read(String(data.to))).toBe(sceneBefore);
+    expect(await read(script.from)).toBe(scriptBefore);
+
+    const restored = await callOk("restore_archive", { type: "scene", archivedPath: data.to });
+    expect(restored.data.kind).toBe("restored");
+    expect(restored.data.path).toBe("structure/e1_4.md");
+    expect(restored.data.script).toMatchObject({ to: "script/e1_4.md" });
+    expect(await read("structure/e1_4.md")).toBe(sceneBefore);
+    expect(await read("script/e1_4.md")).toBe(scriptBefore);
+  });
+
   it("rechaza traversal, absolutas externas y escritura en source/", async () => {
     const outside = path.join(root, "..", "novelroot-mcp-outside.md");
     await fs.rm(outside, { force: true }).catch(() => undefined);

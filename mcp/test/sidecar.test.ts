@@ -24,10 +24,14 @@ describe.skipIf(!existsSync(SIDECAR))("SEA MCP sidecar", () => {
       try {
         await client.connect(transport);
         const { tools } = await client.listTools();
-        expect(tools).toHaveLength(15);
+        expect(tools).toHaveLength(19);
         expect(tools.map((tool) => tool.name)).toContain("get_recent_activity");
         expect(tools.map((tool) => tool.name)).toContain("create_script");
         expect(tools.map((tool) => tool.name)).toContain("simulate_script");
+        expect(tools.map((tool) => tool.name)).toContain("get_scene_matrix");
+        expect(tools.map((tool) => tool.name)).toContain("list_dialogue_rows");
+        expect(tools.map((tool) => tool.name)).toContain("get_state_ledger");
+        expect(tools.map((tool) => tool.name)).toContain("export_context_packet");
         const result = await client.callTool({ name: "list_workspace", arguments: {} });
         expect(result.isError).not.toBe(true);
       } finally {
