@@ -857,6 +857,9 @@ pub fn tts_export_audio(
             .arg("libvorbis")
             .arg("-q:a")
             .arg("4")
+            // The temp file has no .ogg extension, so name the muxer.
+            .arg("-f")
+            .arg("ogg")
             .arg(&temporary);
         #[cfg(windows)]
         {
