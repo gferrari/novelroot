@@ -2124,6 +2124,7 @@
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(232px, 1fr));
   gap: 18px 16px;
+  margin-top: 16px;
   padding-top: 6px;
 }
 
@@ -2166,8 +2167,42 @@
   transform: translateY(-3px) rotate(0deg);
 }
 
+/*
+  A resolved note is a filed card, not a faded one: neutral paper keeps it
+  readable, the green stamp and the strike-through carry the "done" meaning.
+*/
 .note-card--done {
-  opacity: 0.62;
+  background:
+    repeating-linear-gradient(
+      transparent 0 23px,
+      color-mix(in srgb, var(--text) 7%, transparent) 23px 24px
+    ),
+    linear-gradient(
+      180deg,
+      color-mix(in srgb, var(--text) 7%, var(--bg-elevated)),
+      var(--bg-elevated)
+    );
+  border-color: var(--border);
+  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.12);
+}
+
+.note-card--done .note-card__tape {
+  background: color-mix(in srgb, var(--text) 12%, transparent);
+  border-color: color-mix(in srgb, var(--text) 18%, transparent);
+}
+
+.note-card--done .note-card__title {
+  color: var(--text-muted);
+}
+
+.note-card--done .note-card__body {
+  color: var(--text-faint);
+}
+
+.note-card--done .note-card__scene-name {
+  color: var(--text-muted);
+  background: transparent;
+  border-color: var(--border);
 }
 
 .note-card__open {
@@ -2288,12 +2323,12 @@
   font-size: calc(9px * var(--font-scale));
   font-weight: 700;
   letter-spacing: 0.1em;
-  color: color-mix(in srgb, var(--accent) 70%, var(--text));
+  color: color-mix(in srgb, var(--success) 55%, var(--text-muted));
   text-transform: uppercase;
   pointer-events: none;
   border: 2px double currentColor;
   border-radius: 3px;
-  opacity: 0.65;
+  opacity: 0.75;
   transform: rotate(-7deg);
 }
 
