@@ -740,7 +740,9 @@
       color-mix(in srgb, #f4ecd8 5%, var(--bg-elevated))
     );
   border: 1px solid color-mix(in srgb, #c9b98f 28%, var(--border));
-  border-radius: 3px 10px 3px 3px;
+  /* Square top-right corner: the coloured rule stays straight instead of
+     fighting a curve it cannot follow. */
+  border-radius: 3px 0 3px 3px;
   box-shadow:
     0 8px 18px rgba(0, 0, 0, 0.14),
     0 2px 4px rgba(0, 0, 0, 0.1);
@@ -758,7 +760,7 @@
   height: 3px;
   content: "";
   background: color-mix(in srgb, var(--accent) 62%, transparent);
-  border-radius: 3px 10px 0 0;
+  border-radius: 3px 0 0 0;
 }
 
 .character-card::after {
