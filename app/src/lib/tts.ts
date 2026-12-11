@@ -1,6 +1,16 @@
 import type { ScriptReaderBlock } from "./scriptReader";
 import { normalizeSpeakerName } from "./speakerLabels";
+import { mockTts } from "./mock";
+import { isDesktop } from "./tauri";
 import { invokeCommand } from "./tauriInvoke";
+
+/**
+ * The browser preview has no Rust side, so it answers with demo voice data;
+ * the desktop app always goes through the real TTS commands.
+ */
+function call<T>(command: string, args: Record<string, unknown> = {}): Promise<T> {
+  return isDesktop() ? invokeCommand<T>(command, args) : mockTts<T>(command, args);
+}
 
 export type TtsVoice = {
   id: string;
@@ -81,23 +91,23 @@ export function emptyTtsConfig(): TtsConfig {
 }
 
 export function ttsConfigLoad(workspace: string): Promise<TtsConfig> {
-  return invokeCommand<TtsConfig>("tts_config_load", { workspace });
+  return call<TtsConfig>("tts_config_load", { workspace });
 }
 
 export function ttsConfigSave(workspace: string, config: TtsConfig): Promise<TtsConfig> {
-  return invokeCommand<TtsConfig>("tts_config_save", { workspace, config });
+  return call<TtsConfig>("tts_config_save", { workspace, config });
 }
 
 export function ttsStatus(workspace: string): Promise<TtsStatus> {
-  return invokeCommand<TtsStatus>("tts_status", { workspace });
+  return call<TtsStatus>("tts_status", { workspace });
 }
 
 export function ttsVoices(workspace: string): Promise<TtsVoice[]> {
-  return invokeCommand<TtsVoice[]>("tts_voices", { workspace });
+  return call<TtsVoice[]>("tts_voices", { workspace });
 }
 
 export function ttsPreview(workspace: string, voice: string, text: string): Promise<TtsAudio> {
-  return invokeCommand<TtsAudio>("tts_preview", { workspace, voice, text });
+  return call<TtsAudio>("tts_preview", { workspace, voice, text });
 }
 
 export function ttsGenerateScene(
@@ -106,7 +116,7 @@ export function ttsGenerateScene(
   segments: readonly TtsSegment[],
   force = false,
 ): Promise<TtsSceneResult> {
-  return invokeCommand<TtsSceneResult>("tts_generate_scene", {
+  return call<TtsSceneResult>("tts_generate_scene", {
     workspace,
     sceneId,
     segments,
@@ -115,16 +125,16 @@ export function ttsGenerateScene(
 }
 
 export function ttsSceneIndex(workspace: string): Promise<Record<string, TtsIndexEntry>> {
-  return invokeCommand<Record<string, TtsIndexEntry>>("tts_scene_index", { workspace });
+  return call<Record<string, TtsIndexEntry>>("tts_scene_index", { workspace });
 }
 
 export function ttsReadScene(workspace: string, sceneId: string): Promise<TtsAudio | null> {
-  return invokeCommand<TtsAudio | null>("tts_read_scene", { workspace, sceneId });
+  return call<TtsAudio | null>("tts_read_scene", { workspace, sceneId });
 }
 
 /** Deletes generated speech: one scene, or every scene when sceneId is omitted. */
 export function ttsClearAudio(workspace: string, sceneId?: string): Promise<number> {
-  return invokeCommand<number>("tts_clear_audio", {
+  return call<number>("tts_clear_audio", {
     workspace,
     sceneId: sceneId ?? null,
   });

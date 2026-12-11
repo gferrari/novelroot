@@ -203,3 +203,89 @@ export async function mockListDir(path: string): Promise<DirEntry[]> {
 
   return entries.sort((a, b) => a.name.localeCompare(b.name));
 }
+
+/**
+ * Browser-only TTS fixture so the Voice screens can be reviewed (and
+ * screenshotted) without building the Rust side. The desktop app never
+ * reaches this: lib/tts.ts only uses it when isDesktop() is false.
+ */
+const MOCK_TTS_VOICES = [
+  ["Noa", "es-ES", "female"],
+  ["Marcos", "es-ES", "male"],
+  ["Candela", "es-ES", "female"],
+  ["Borja", "es-ES", "male"],
+  ["Lucía-Sol", "es-MX", "female"],
+  ["Iker", "es-MX", "male"],
+  ["Zoey", "en-US", "female"],
+  ["Juniper", "en-US", "female"],
+  ["Miles", "en-US", "male"],
+  ["Harper", "en-GB", "female"],
+  ["Pippa", "en-GB", "female"],
+  ["Élodie", "fr-FR", "female"],
+  ["Klara", "de-DE", "female"],
+  ["Rafa", "pt-BR", "male"],
+].map(([name, locale, gender]) => ({
+  id: `demo-${String(name).toLowerCase()}`,
+  name: String(name),
+  language: String(locale).split("-")[0],
+  locale: String(locale),
+  gender: String(gender),
+  age: "Adult",
+  description: "",
+}));
+
+const MOCK_TTS_CONFIG = {
+  pttsPath: "",
+  modelDir: "",
+  voicesDir: "",
+  language: "es",
+  threads: 8,
+  defaultVoice: "Noa",
+  narratorVoice: "Marcos",
+  characterVoices: {} as Record<string, string>,
+};
+
+export async function mockTts<T>(
+  command: string,
+  args: Record<string, unknown> = {},
+): Promise<T> {
+  switch (command) {
+    case "tts_config_load":
+      return MOCK_TTS_CONFIG as T;
+    case "tts_config_save":
+      return { ...MOCK_TTS_CONFIG, ...(args.config as object) } as T;
+    case "tts_status":
+      return {
+        configured: true,
+        pttsReady: true,
+        modelReady: true,
+        voicesReady: true,
+        voiceCount: MOCK_TTS_VOICES.length,
+        languages: ["de", "en", "es", "fr", "pt"],
+        pttsPath: "ptts.exe",
+        modelDir: "models/tts/phonon-40m-multilingual",
+        voicesDir: "models/tts/phonon-voices",
+      } as T;
+    case "tts_voices":
+      return MOCK_TTS_VOICES as T;
+    case "tts_scene_index":
+      return {} as T;
+    case "tts_read_scene":
+      return null as T;
+    case "tts_clear_audio":
+      return 0 as T;
+    case "tts_preview":
+      return { dataBase64: "", mime: "audio/wav", size: 0 } as T;
+    case "tts_generate_scene":
+      return {
+        sceneId: String(args.sceneId ?? ""),
+        file: "",
+        format: "wav",
+        durationMs: 0,
+        lines: 0,
+        cached: false,
+      } as T;
+    default:
+      throw new BackendError("unknown", `Mock sin implementar: ${command}`);
+  }
+}
