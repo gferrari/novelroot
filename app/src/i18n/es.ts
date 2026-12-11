@@ -710,6 +710,7 @@ export const es = {
     noteDialogTitle: "Nueva nota",
     notePlaceholder: "Escribí la nota, por ejemplo: este diálogo está muy frío, hay que mejorarlo…",
     noteLine: (line: number) => `Línea ${line}`,
+    resolveNote: "Resolver",
     blocks: {
       insert: "Insertar",
       dialogue: "Diálogo",

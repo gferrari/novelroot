@@ -686,6 +686,7 @@ export const zhCN: Dictionary = {
     noteDialogTitle: "新笔记",
     notePlaceholder: "写下你的笔记，例如：这段对话太冷淡，需要改……",
     noteLine: (line: number) => `第 ${line} 行`,
+    resolveNote: "标记为完成",
     blocks: {
       insert: "插入",
       dialogue: "对话",

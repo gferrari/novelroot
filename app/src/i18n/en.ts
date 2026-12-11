@@ -698,6 +698,7 @@ export const en: Dictionary = {
     noteDialogTitle: "New note",
     notePlaceholder: "Write the note, for example: this dialogue feels too flat, it needs work…",
     noteLine: (line: number) => `Line ${line}`,
+    resolveNote: "Resolve",
     blocks: {
       insert: "Insert",
       dialogue: "Dialogue",

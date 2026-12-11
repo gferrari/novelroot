@@ -15,11 +15,15 @@ import {
   Pause,
   Play,
   Sparkles,
+  Check,
   Loader2,
+  Pencil,
   StickyNote,
+  Trash2,
   Volume2,
   X,
 } from "lucide-react";
+import { useConfirm } from "./ConfirmProvider";
 import { resolveMediaReference, type MediaAsset } from "../../../core/src/media.ts";
 import type { EntityEditor } from "../hooks/useEntity";
 import { useBackendErrorFormatter } from "../hooks/useBackendError";
@@ -51,7 +55,14 @@ import {
 } from "../lib/tts";
 import { normalizeSpeakerName, speakerColor } from "../lib/speakerLabels";
 import { slugify, uniqueId } from "../lib/schema/document";
-import { createEntityFile, listEntities, type EntitySummary } from "../lib/schema/entity";
+import {
+  archiveEntityFile,
+  createEntityFile,
+  listEntities,
+  loadEntity,
+  saveEntity,
+  type EntitySummary,
+} from "../lib/schema/entity";
 import { useWorkspaceSchemas } from "../lib/schema/WorkspaceSchemaProvider";
 import { SceneContextStrip } from "./SceneContextStrip";
 import { HoverPreview, type HoverPreviewContent } from "./HoverPreview";
@@ -177,6 +188,11 @@ export function ScriptReader({
     x: number;
     y: number;
   } | null>(null);
+  const [editingOpenNote, setEditingOpenNote] = useState(false);
+  const [openNoteDraft, setOpenNoteDraft] = useState("");
+  const [openNoteBusy, setOpenNoteBusy] = useState(false);
+  const [openNoteError, setOpenNoteError] = useState<string | null>(null);
+  const confirm = useConfirm();
   const [characterIdByName, setCharacterIdByName] = useState<Record<string, string>>({});
   const [ttsReady, setTtsReady] = useState(false);
   const [ttsEntry, setTtsEntry] = useState<TtsIndexEntry | null>(null);
@@ -190,6 +206,8 @@ export function ScriptReader({
     readerRef.current?.scrollTo({ top: 0 });
     setPending(null);
     setOpenNote(null);
+    setEditingOpenNote(false);
+    setOpenNoteError(null);
     setComposerOpen(false);
     setDraft("");
     setNoteError(null);
@@ -389,6 +407,8 @@ export function ScriptReader({
       return;
     }
     setPending(null);
+    setEditingOpenNote(false);
+    setOpenNoteError(null);
     setOpenNote({
       id: note.id,
       ...positionBelowRect(event.currentTarget.getBoundingClientRect(), 288),
@@ -510,6 +530,51 @@ export function ScriptReader({
       setNoteError(errorMessage(reason));
     } finally {
       setSavingNote(false);
+    }
+  };
+
+  const notePathFor = (id: string) => `${workspace}/notes/${id}.md`;
+
+  /** Edits the open sticky: body or status, through the normal guarded save. */
+  const patchOpenNote = async (patch: Record<string, string>) => {
+    if (!openNoteNote || openNoteBusy) return;
+    setOpenNoteBusy(true);
+    setOpenNoteError(null);
+    try {
+      const loaded = await loadEntity(notePathFor(openNoteNote.id), noteSchema);
+      const result = await saveEntity(loaded, noteSchema, { ...loaded.values, ...patch });
+      if (result.outcome.kind === "conflict") {
+        setOpenNoteError(t.editor.conflictBody);
+        return;
+      }
+      setEditingOpenNote(false);
+      await reloadNotes();
+    } catch (reason) {
+      setOpenNoteError(errorMessage(reason));
+    } finally {
+      setOpenNoteBusy(false);
+    }
+  };
+
+  const deleteOpenNote = async () => {
+    if (!openNoteNote || openNoteBusy) return;
+    const accepted = await confirm({
+      title: t.delete.action,
+      body: t.delete.confirmNote,
+      confirmLabel: t.delete.action,
+      tone: "danger",
+    });
+    if (!accepted) return;
+    setOpenNoteBusy(true);
+    setOpenNoteError(null);
+    try {
+      await archiveEntityFile(notePathFor(openNoteNote.id), workspace);
+      setOpenNote(null);
+      await reloadNotes();
+    } catch (reason) {
+      setOpenNoteError(errorMessage(reason));
+    } finally {
+      setOpenNoteBusy(false);
     }
   };
 
@@ -758,9 +823,24 @@ export function ScriptReader({
           >
             <X size={13} />
           </button>
-          <p className="script-note-sticky__body">
-            {openNoteNote.body || openNoteNote.title}
-          </p>
+          {editingOpenNote ? (
+            <textarea
+              className="input script-note-sticky__edit"
+              rows={4}
+              autoFocus
+              value={openNoteDraft}
+              onChange={(event) => setOpenNoteDraft(event.target.value)}
+              onKeyDown={(event) => {
+                if ((event.ctrlKey || event.metaKey) && event.key === "Enter") {
+                  void patchOpenNote({ body: openNoteDraft });
+                }
+              }}
+            />
+          ) : (
+            <p className="script-note-sticky__body">
+              {openNoteNote.body || openNoteNote.title}
+            </p>
+          )}
           <blockquote className="script-note-sticky__quote">
             “{openNoteNote.anchorText}”
           </blockquote>
@@ -771,6 +851,67 @@ export function ScriptReader({
               : ""}
             {openNoteStatusLabel ? ` · ${openNoteStatusLabel}` : ""}
           </p>
+          <div className="script-note-sticky__actions">
+            {editingOpenNote ? (
+              <>
+                <button
+                  type="button"
+                  className="btn btn--primary"
+                  disabled={openNoteBusy || !openNoteDraft.trim()}
+                  onClick={() => void patchOpenNote({ body: openNoteDraft })}
+                >
+                  {openNoteBusy ? t.forms.saving : t.editor.save}
+                </button>
+                <button
+                  type="button"
+                  className="btn btn--ghost"
+                  disabled={openNoteBusy}
+                  onClick={() => setEditingOpenNote(false)}
+                >
+                  {t.common.cancel}
+                </button>
+              </>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  className="btn btn--ghost"
+                  disabled={openNoteBusy}
+                  onClick={() => {
+                    setOpenNoteDraft(openNoteNote.body);
+                    setOpenNoteError(null);
+                    setEditingOpenNote(true);
+                  }}
+                >
+                  <Pencil size={12} />
+                  {t.common.edit}
+                </button>
+                {openNoteNote.status !== "done" && (
+                  <button
+                    type="button"
+                    className="btn btn--ghost"
+                    disabled={openNoteBusy}
+                    onClick={() => void patchOpenNote({ status: "done" })}
+                  >
+                    <Check size={12} />
+                    {t.editor.resolveNote}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="btn btn--ghost detail-danger"
+                  disabled={openNoteBusy}
+                  onClick={() => void deleteOpenNote()}
+                >
+                  <Trash2 size={12} />
+                  {t.delete.action}
+                </button>
+              </>
+            )}
+          </div>
+          {openNoteError && (
+            <p className="script-note-sticky__error">{openNoteError}</p>
+          )}
         </div>
       )}
       {onOpenScript && (neighbors.previous || neighbors.next) && (

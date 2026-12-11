@@ -1719,6 +1719,31 @@
   -webkit-line-clamp: 3;
 }
 
+.script-note-sticky__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.script-note-sticky__actions .btn {
+  padding: 4px 8px;
+  font-size: calc(10.5px * var(--font-scale));
+}
+
+.script-note-sticky__edit {
+  width: 100%;
+  margin-bottom: 8px;
+  line-height: 1.55;
+  resize: vertical;
+}
+
+.script-note-sticky__error {
+  margin: 6px 0 0;
+  font-size: calc(11px * var(--font-scale));
+  color: var(--danger);
+}
+
 .script-note-sticky__meta,
 .script-note-modal__meta {
   margin: 0;
