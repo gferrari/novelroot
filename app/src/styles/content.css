@@ -2196,6 +2196,11 @@
   margin-top: 18px;
 }
 
+/* Breathing room between the tab control and the dashed empty frame. */
+.editor__modes + .empty {
+  margin-top: 16px;
+}
+
 .note-board {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(232px, 1fr));
