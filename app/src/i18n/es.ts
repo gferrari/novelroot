@@ -366,7 +366,7 @@ export const es = {
     voices: "Catálogo de voces",
     language: "Idioma",
     threads: "Hilos de CPU",
-    ffmpeg: "ffmpeg (MP3, opcional)",
+    advanced: "Opciones avanzadas",
     defaultVoice: "Voz por defecto",
     narratorVoice: "Voz de narración",
     noVoice: "Sin voz",
@@ -378,7 +378,11 @@ export const es = {
     missing: "Falta configurar el motor de voz.",
     voiceCount: (count: number) =>
       `${count} ${count === 1 ? "voz disponible" : "voces disponibles"}`,
-    pathsHint: "El modelo y las voces no vienen con la app: indicá sus carpetas.",
+    pathsHint: "Si está vacío, se usa el motor y las voces que ya vienen con la app.",
+    clearAudios: "Borrar audios generados",
+    clearConfirm:
+      "Se van a borrar los audios de voz generados en este proyecto. Se pueden volver a generar cuando quieras.",
+    cleared: (count: number) => `Audios borrados: ${count}.`,
     castTitle: "Voz TTS (lectura)",
     castHint: "Elegí y probá la voz con la que se lee este personaje en voz alta.",
     testPhrase: (name: string) => `Hola, soy ${name}.`,

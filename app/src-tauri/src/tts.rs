@@ -44,8 +44,6 @@ pub struct TtsConfig {
     #[serde(default = "default_threads")]
     pub threads: u16,
     #[serde(default)]
-    pub ffmpeg_path: String,
-    #[serde(default)]
     pub default_voice: String,
     #[serde(default)]
     pub narrator_voice: String,
@@ -62,7 +60,6 @@ impl Default for TtsConfig {
             voices_dir: String::new(),
             language: default_language(),
             threads: default_threads(),
-            ffmpeg_path: String::new(),
             default_voice: String::new(),
             narrator_voice: String::new(),
             character_voices: BTreeMap::new(),
@@ -176,6 +173,44 @@ fn read_config(workspace: &Path) -> Result<TtsConfig, String> {
     serde_json::from_str(&raw).map_err(|error| {
         crate::app_error_with_cause("ttsConfigInvalid", "La configuración de voz no es JSON válido.", error)
     })
+}
+
+/// Portable layout: `ptts.exe` and `models/tts/` live next to novelroot.exe.
+fn bundled_paths() -> (Option<PathBuf>, Option<PathBuf>, Option<PathBuf>) {
+    let Some(root) = std::env::current_exe()
+        .ok()
+        .and_then(|executable| executable.parent().map(Path::to_path_buf))
+    else {
+        return (None, None, None);
+    };
+    let ptts = [root.join("ptts.exe"), root.join("bin").join("ptts.exe")]
+        .into_iter()
+        .find(|candidate| candidate.is_file());
+    let model = root.join("models").join("tts").join("phonon-40m-es");
+    let voices = root.join("models").join("tts").join("phonon-voices");
+    (
+        ptts,
+        model.is_dir().then_some(model),
+        voices.is_dir().then_some(voices),
+    )
+}
+
+/// Empty settings fall back to the bundled engine; explicit values always win.
+fn effective_config(config: TtsConfig) -> TtsConfig {
+    let (ptts, model, voices) = bundled_paths();
+    let or_bundled = |value: &str, bundled: Option<PathBuf>| {
+        if value.trim().is_empty() {
+            bundled.map(|path| path.to_string_lossy().into_owned()).unwrap_or_default()
+        } else {
+            value.to_string()
+        }
+    };
+    TtsConfig {
+        ptts_path: or_bundled(&config.ptts_path, ptts),
+        model_dir: or_bundled(&config.model_dir, model),
+        voices_dir: or_bundled(&config.voices_dir, voices),
+        ..config
+    }
 }
 
 fn write_config(workspace: &Path, config: &TtsConfig) -> Result<TtsConfig, String> {
@@ -312,11 +347,11 @@ fn run_ptts(config: &TtsConfig, voice: &str, text: &str, out: &Path) -> Result<(
     command
         .arg("-m")
         .arg(config.model_dir.trim())
-        .arg("-l")
+        .arg("--lang")
         .arg(config.language.trim())
-        .arg("-d")
+        .arg("--device")
         .arg("cpu")
-        .arg("-q")
+        .arg("--quant")
         .arg("q8_0")
         .arg("--threads")
         .arg(config.threads.max(1).to_string());
@@ -474,7 +509,7 @@ pub fn tts_config_save(workspace: String, config: TtsConfig) -> Result<TtsConfig
 
 #[tauri::command]
 pub fn tts_status(workspace: String) -> Result<TtsStatus, String> {
-    let config = read_config(Path::new(&workspace))?;
+    let config = effective_config(read_config(Path::new(&workspace))?);
     let voices = if voices_ready(&config) {
         read_voice_catalog(Path::new(&config.voices_dir)).unwrap_or_default()
     } else {
@@ -498,7 +533,7 @@ pub fn tts_status(workspace: String) -> Result<TtsStatus, String> {
 
 #[tauri::command]
 pub fn tts_voices(workspace: String) -> Result<Vec<TtsVoice>, String> {
-    let config = read_config(Path::new(&workspace))?;
+    let config = effective_config(read_config(Path::new(&workspace))?);
     if !voices_ready(&config) {
         return Ok(Vec::new());
     }
@@ -513,7 +548,7 @@ pub async fn tts_preview(workspace: String, voice: String, text: String) -> Resu
 }
 
 fn tts_preview_blocking(workspace: String, voice: String, text: String) -> Result<TtsAudio, String> {
-    let config = read_config(Path::new(&workspace))?;
+    let config = effective_config(read_config(Path::new(&workspace))?);
     if !model_ready(&config) || !ptts_ready(&config) {
         return Err(crate::app_error("ttsNotConfigured", "Configurá el motor de voz, el modelo y el catálogo."));
     }
@@ -562,7 +597,7 @@ fn tts_generate_scene_blocking(
 ) -> Result<TtsSceneResult, String> {
     let workspace = Path::new(&workspace);
     let scene_id = safe_scene_id(&scene_id)?.to_string();
-    let config = read_config(workspace)?;
+    let config = effective_config(read_config(workspace)?);
     if !model_ready(&config) || !ptts_ready(&config) {
         return Err(crate::app_error("ttsNotConfigured", "Configurá el motor de voz, el modelo y el catálogo."));
     }
@@ -666,35 +701,9 @@ fn tts_generate_scene_blocking(
     fs::write(&wav_path, write_wav(&combined))
         .map_err(|error| crate::path_error("writeFailed", "No se pudo escribir", &wav_path, error))?;
 
-    let mut final_path = wav_path;
-    let mut format = "wav".to_string();
-    let ffmpeg = config.ffmpeg_path.trim();
-    if !ffmpeg.is_empty() && Path::new(ffmpeg).is_file() {
-        let mp3_path = dir.join(format!("{scene_id}.mp3"));
-        let mut command = Command::new(ffmpeg);
-        command
-            .arg("-y")
-            .arg("-hide_banner")
-            .arg("-loglevel")
-            .arg("error")
-            .arg("-i")
-            .arg(&final_path)
-            .arg("-codec:a")
-            .arg("libmp3lame")
-            .arg("-b:a")
-            .arg("128k")
-            .arg(&mp3_path);
-        #[cfg(windows)]
-        {
-            use std::os::windows::process::CommandExt;
-            command.creation_flags(0x0800_0000);
-        }
-        if command.output().map(|output| output.status.success()).unwrap_or(false) && mp3_path.is_file() {
-            let _ = fs::remove_file(&final_path);
-            final_path = mp3_path;
-            format = "mp3".to_string();
-        }
-    }
+    // Phonon already writes a clean WAV: no external encoder to install.
+    let final_path = wav_path;
+    let format = "wav".to_string();
 
     let relative = final_path
         .strip_prefix(workspace)
@@ -745,6 +754,43 @@ pub fn tts_read_scene(workspace: String, scene_id: String) -> Result<Option<TtsA
         data_base64: STANDARD.encode(&bytes),
         mime: if entry.format == "mp3" { "audio/mpeg" } else { "audio/wav" },
     }))
+}
+
+/// Removes generated speech files: one scene, or every scene of the project.
+#[tauri::command]
+pub fn tts_clear_audio(workspace: String, scene_id: Option<String>) -> Result<usize, String> {
+    let workspace = Path::new(&workspace);
+    let dir = tts_dir(workspace);
+    let mut index = read_index(workspace);
+    let mut removed = 0usize;
+    match scene_id {
+        Some(id) => {
+            let id = safe_scene_id(&id)?;
+            if let Some(entry) = index.scenes.remove(id) {
+                let relative = clear_index_audio_guard(&entry.file)?;
+                if fs::remove_file(workspace.join(relative)).is_ok() {
+                    removed += 1;
+                }
+                write_index(workspace, &index)?;
+            }
+        }
+        None => {
+            if dir.is_dir() {
+                for entry in fs::read_dir(&dir)
+                    .map_err(|error| crate::path_error("readFailed", "No se pudo leer", &dir, error))?
+                {
+                    let entry = entry
+                        .map_err(|error| crate::path_error("readFailed", "No se pudo leer", &dir, error))?;
+                    let path = entry.path();
+                    if path.is_file() && fs::remove_file(&path).is_ok() {
+                        removed += 1;
+                    }
+                }
+            }
+            index.scenes.clear();
+        }
+    }
+    Ok(removed)
 }
 
 #[cfg(test)]

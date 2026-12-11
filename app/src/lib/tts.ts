@@ -18,7 +18,6 @@ export type TtsConfig = {
   voicesDir: string;
   language: string;
   threads: number;
-  ffmpegPath: string;
   defaultVoice: string;
   narratorVoice: string;
   /** Character id -> catalog voice name. */
@@ -53,7 +52,7 @@ export type TtsSegment = {
 export type TtsSceneResult = {
   sceneId: string;
   file: string;
-  format: "wav" | "mp3";
+  format: "wav";
   durationMs: number;
   lines: number;
   cached: boolean;
@@ -62,7 +61,7 @@ export type TtsSceneResult = {
 export type TtsIndexEntry = {
   hash: string;
   file: string;
-  format: "wav" | "mp3";
+  format: "wav";
   durationMs: number;
   lines: number;
   generatedAt: string;
@@ -75,7 +74,6 @@ export function emptyTtsConfig(): TtsConfig {
     voicesDir: "",
     language: "es",
     threads: 8,
-    ffmpegPath: "",
     defaultVoice: "",
     narratorVoice: "",
     characterVoices: {},
@@ -122,6 +120,14 @@ export function ttsSceneIndex(workspace: string): Promise<Record<string, TtsInde
 
 export function ttsReadScene(workspace: string, sceneId: string): Promise<TtsAudio | null> {
   return invokeCommand<TtsAudio | null>("tts_read_scene", { workspace, sceneId });
+}
+
+/** Deletes generated speech: one scene, or every scene when sceneId is omitted. */
+export function ttsClearAudio(workspace: string, sceneId?: string): Promise<number> {
+  return invokeCommand<number>("tts_clear_audio", {
+    workspace,
+    sceneId: sceneId ?? null,
+  });
 }
 
 export function ttsAudioUrl(audio: Pick<TtsAudio, "dataBase64" | "mime">): string {

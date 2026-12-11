@@ -1843,6 +1843,23 @@
   gap: 12px;
 }
 
+.tts-advanced {
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+}
+
+.tts-advanced summary {
+  font-size: calc(12px * var(--font-scale));
+  font-weight: 600;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.tts-advanced[open] summary {
+  margin-bottom: 10px;
+}
+
 .tts-path {
   display: flex;
   gap: 8px;
