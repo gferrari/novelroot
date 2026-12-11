@@ -4,6 +4,7 @@ import {
   groupTtsVoices,
   ttsAudioUrl,
   ttsSeconds,
+  ttsSampleText,
   ttsSegmentsFromBlocks,
   ttsSpeakersWithoutVoice,
   ttsVoiceNames,
@@ -118,6 +119,12 @@ describe("voice catalog helpers", () => {
       "Candela",
       "Juniper",
     ]);
+  });
+
+  it("picks a sample phrase per language with a Spanish fallback", () => {
+    expect(ttsSampleText("en")).toContain("voice test");
+    expect(ttsSampleText("es-MX")).toContain("prueba de voz");
+    expect(ttsSampleText("ja")).toBe(ttsSampleText("es"));
   });
 
   it("builds a data URL and a readable duration", () => {

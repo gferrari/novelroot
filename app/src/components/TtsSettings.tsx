@@ -1,12 +1,12 @@
 import { useEffect, useState } from "react";
 import { FolderOpen, Loader2, Save, Trash2, Volume2 } from "lucide-react";
 import { useConfirm } from "./ConfirmProvider";
+import { VoicePicker } from "./VoicePicker";
 import { useBackendErrorFormatter } from "../hooks/useBackendError";
 import { useI18n } from "../i18n/useI18n";
 import { isDesktop, pickFile, pickWorkspaceFolder } from "../lib/tauri";
 import {
   emptyTtsConfig,
-  groupTtsVoices,
   ttsClearAudio,
   ttsConfigLoad,
   ttsConfigSave,
@@ -118,9 +118,6 @@ export function TtsSettings({ workspace }: TtsSettingsProps) {
 
   if (loading) return <div className="editor__loading">{t.editor.loading}</div>;
 
-  const groups = groupTtsVoices(voices, config.language);
-  const voiceOptions = groups.flatMap(([, list]) => list);
-
   return (
     <div className="tts-settings">
       <div className="settings-section-head">
@@ -137,36 +134,28 @@ export function TtsSettings({ workspace }: TtsSettingsProps) {
       </div>
 
       <div className="tts-settings__grid">
-        <label className="sync-field">
+        <div className="sync-field">
           <span>{t.tts.defaultVoice}</span>
-          <select
-            className="input"
+          <VoicePicker
+            workspace={workspace}
+            voices={voices}
+            language={config.language}
             value={config.defaultVoice}
-            onChange={(event) => update({ defaultVoice: event.target.value })}
-          >
-            <option value="">{t.tts.noVoice}</option>
-            {voiceOptions.map((voice) => (
-              <option key={voice.id} value={voice.name}>
-                {voice.name} · {voice.locale}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="sync-field">
+            onChange={(voice) => update({ defaultVoice: voice })}
+            emptyLabel={t.tts.noVoice}
+          />
+        </div>
+        <div className="sync-field">
           <span>{t.tts.narratorVoice}</span>
-          <select
-            className="input"
+          <VoicePicker
+            workspace={workspace}
+            voices={voices}
+            language={config.language}
             value={config.narratorVoice}
-            onChange={(event) => update({ narratorVoice: event.target.value })}
-          >
-            <option value="">{t.tts.noVoice}</option>
-            {voiceOptions.map((voice) => (
-              <option key={voice.id} value={voice.name}>
-                {voice.name} · {voice.locale}
-              </option>
-            ))}
-          </select>
-        </label>
+            onChange={(voice) => update({ narratorVoice: voice })}
+            emptyLabel={t.tts.noVoice}
+          />
+        </div>
       </div>
 
       <details className="tts-advanced">

@@ -1,20 +1,18 @@
 import { useEffect, useState } from "react";
-import { Loader2, Play, Volume2 } from "lucide-react";
+import { Loader2, Volume2 } from "lucide-react";
 import { useBackendErrorFormatter } from "../hooks/useBackendError";
 import { useI18n } from "../i18n/useI18n";
 import {
   emptyTtsConfig,
-  groupTtsVoices,
-  ttsAudioUrl,
   ttsConfigLoad,
   ttsConfigSave,
-  ttsPreview,
   ttsStatus,
   ttsVoices,
   type TtsConfig,
   type TtsStatus,
   type TtsVoice,
 } from "../lib/tts";
+import { VoicePicker } from "./VoicePicker";
 
 type TtsVoiceFieldProps = {
   workspace: string;
@@ -39,14 +37,11 @@ export function TtsVoiceField({
   const [voices, setVoices] = useState<TtsVoice[]>([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
-  const [previewing, setPreviewing] = useState(false);
-  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
     setLoading(true);
-    setPreviewUrl(null);
     setError(null);
     Promise.all([ttsConfigLoad(workspace), ttsStatus(workspace), ttsVoices(workspace)])
       .then(([nextConfig, nextStatus, nextVoices]) => {
@@ -70,9 +65,7 @@ export function TtsVoiceField({
   // about spoken audio, and the sheet already has a writing-voice section.
   if (loading || !status?.configured) return null;
 
-  const groups = groupTtsVoices(voices, config.language);
   const selected = config.characterVoices[characterId] ?? "";
-  const effective = selected || config.defaultVoice;
 
   const choose = async (voice: string) => {
     const characterVoices = { ...config.characterVoices };
@@ -91,24 +84,6 @@ export function TtsVoiceField({
     }
   };
 
-  const preview = async () => {
-    if (!effective || previewing) return;
-    setPreviewing(true);
-    setError(null);
-    try {
-      const audio = await ttsPreview(
-        workspace,
-        effective,
-        t.tts.testPhrase(characterName || characterId),
-      );
-      setPreviewUrl(ttsAudioUrl(audio));
-    } catch (reason) {
-      setError(errorMessage(reason));
-    } finally {
-      setPreviewing(false);
-    }
-  };
-
   return (
     <section className="tts-voice">
       <span className="tts-voice__title">
@@ -117,40 +92,19 @@ export function TtsVoiceField({
         {saving && <Loader2 size={12} className="spin" />}
       </span>
       <p className="tts-voice__hint">{t.tts.castHint}</p>
-      <div className="tts-voice__row">
-        <select
-          className="input"
-          aria-label={t.tts.castTitle}
-          value={selected}
-          onChange={(event) => void choose(event.target.value)}
-        >
-          <option value="">
-            {config.defaultVoice
-              ? `${t.tts.defaultVoice}: ${config.defaultVoice}`
-              : t.tts.noVoice}
-          </option>
-          {groups.map(([locale, list]) => (
-            <optgroup key={locale} label={locale}>
-              {list.map((voice) => (
-                <option key={voice.id} value={voice.name}>
-                  {voice.name}
-                  {voice.gender ? ` · ${voice.gender}` : ""}
-                </option>
-              ))}
-            </optgroup>
-          ))}
-        </select>
-        <button
-          type="button"
-          className="btn"
-          onClick={() => void preview()}
-          disabled={!effective || previewing}
-        >
-          {previewing ? <Loader2 size={13} className="spin" /> : <Play size={13} />}
-          {previewing ? t.tts.previewing : t.tts.preview}
-        </button>
-      </div>
-      {previewUrl && <audio className="tts-voice__audio" src={previewUrl} controls autoPlay />}
+      <VoicePicker
+        workspace={workspace}
+        voices={voices}
+        language={config.language}
+        value={selected}
+        onChange={(voice) => void choose(voice)}
+        emptyLabel={
+          config.defaultVoice
+            ? `${t.tts.defaultVoice}: ${config.defaultVoice}`
+            : t.tts.noVoice
+        }
+        sampleFor={() => t.tts.testPhrase(characterName || characterId)}
+      />
       {error && <p className="tts-voice__error">{error}</p>}
     </section>
   );

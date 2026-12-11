@@ -161,6 +161,20 @@ export function ttsVoiceNames(voices: readonly TtsVoice[]): string[] {
   return voices.map((voice) => voice.name);
 }
 
+const SAMPLE_PHRASES: Record<string, string> = {
+  es: "Hola, esta es una prueba de voz. La lluvia golpea la ventana.",
+  en: "Hello, this is a voice test. The rain hits the window.",
+  fr: "Bonjour, ceci est un test de voix. La pluie frappe la fenêtre.",
+  de: "Hallo, das ist ein Stimmentest. Der Regen schlägt ans Fenster.",
+  pt: "Olá, este é um teste de voz. A chuva bate na janela.",
+};
+
+/** Neutral sentence to audition a voice in its own language. */
+export function ttsSampleText(language: string): string {
+  const key = language.trim().toLowerCase().split("-")[0];
+  return SAMPLE_PHRASES[key] ?? SAMPLE_PHRASES.es;
+}
+
 /**
  * Reading order of a script as TTS segments: narration and dialogue in order,
  * choice prompts and options read by the narrator. Stage directions

@@ -1843,6 +1843,135 @@
   gap: 12px;
 }
 
+.voice-picker {
+  position: relative;
+  min-width: 0;
+}
+
+.voice-picker__current {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  width: 100%;
+  text-align: left;
+}
+
+.voice-picker__current span {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.voice-picker__list {
+  position: absolute;
+  z-index: 60;
+  top: calc(100% + 4px);
+  left: 0;
+  right: 0;
+  max-height: 300px;
+  padding: 6px;
+  overflow: auto;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow);
+}
+
+.voice-picker__group {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding-top: 6px;
+}
+
+.voice-picker__group-label {
+  padding: 2px 8px;
+  font-family: var(--font-mono);
+  font-size: calc(9px * var(--font-scale));
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: var(--text-faint);
+  text-transform: uppercase;
+}
+
+.voice-picker__row {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+  border-radius: var(--radius-sm);
+}
+
+.voice-picker__row:hover,
+.voice-picker__row--active {
+  background: var(--surface-hover);
+}
+
+.voice-picker__choose {
+  display: flex;
+  flex: 1;
+  gap: 6px;
+  align-items: baseline;
+  min-width: 0;
+  padding: 5px 8px;
+  overflow: hidden;
+  font-size: calc(12px * var(--font-scale));
+  color: var(--text);
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  background: transparent;
+  border: 0;
+}
+
+.voice-picker__choose small {
+  font-family: var(--font-mono);
+  font-size: calc(9px * var(--font-scale));
+  color: var(--text-faint);
+}
+
+.voice-picker__row--active .voice-picker__choose {
+  font-weight: 650;
+  color: var(--accent);
+}
+
+.voice-picker__play {
+  display: grid;
+  flex: 0 0 auto;
+  width: 24px;
+  height: 24px;
+  margin-right: 4px;
+  place-items: center;
+  color: var(--text-muted);
+  background: transparent;
+  border: 0;
+  border-radius: var(--radius-full);
+}
+
+.voice-picker__play:hover:not(:disabled) {
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.voice-picker__play:disabled {
+  opacity: 0.5;
+}
+
+.voice-picker__none {
+  width: 100%;
+  border-radius: var(--radius-sm);
+}
+
+.voice-picker__none:hover {
+  background: var(--surface-hover);
+}
+
+.voice-picker__error {
+  margin: 4px 0 0;
+  font-size: calc(11px * var(--font-scale));
+  color: var(--danger);
+}
+
 .tts-advanced {
   padding: 10px 12px;
   border: 1px solid var(--border);
