@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
-import { ArrowLeft, Plus, StickyNote, Trash2, TriangleAlert } from "lucide-react";
+import { ArrowLeft, Check, Plus, StickyNote, Trash2, TriangleAlert } from "lucide-react";
 import { useConfirm } from "../components/ConfirmProvider";
 import { EmptyState } from "../components/EmptyState";
+import { SegmentedTabs } from "../components/SegmentedTabs";
 import { EntityAlerts, EntityHeader } from "../components/forms/EntityHeader";
 import { EntityForm, SelectField, TextField } from "../components/forms/Field";
 import { useEntity } from "../hooks/useEntity";
@@ -37,11 +38,13 @@ export function NotesView({ workspace, active, onOpenSource, resetSignal }: Note
   const { t } = useI18n();
   const errorMessage = useBackendErrorFormatter();
   const statusOptions = localizeOptions(NOTE_STATUS_OPTIONS, t);
-  const { note: noteSchema } = useWorkspaceSchemas();
+  const { note: noteSchema, scene: sceneSchema } = useWorkspaceSchemas();
   const confirm = useConfirm();
   const { setStatus, resetStatus } = useStatus();
 
   const [notes, setNotes] = useState<EntitySummary[]>([]);
+  const [scenes, setScenes] = useState<EntitySummary[]>([]);
+  const [tab, setTab] = useState<"open" | "done">("open");
   const [selectedNoteId, setSelectedNoteId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -55,8 +58,12 @@ export function NotesView({ workspace, active, onOpenSource, resetSignal }: Note
   const refresh = useCallback(async () => {
     setLoading(true);
     try {
-      const list = await listEntities(`${workspace}/notes`, noteSchema);
+      const [list, sceneList] = await Promise.all([
+        listEntities(`${workspace}/notes`, noteSchema),
+        listEntities(`${workspace}/structure`, sceneSchema).catch(() => []),
+      ]);
       setNotes(list);
+      setScenes(sceneList);
       setError(null);
       return list;
     } catch (reason) {
@@ -65,7 +72,7 @@ export function NotesView({ workspace, active, onOpenSource, resetSignal }: Note
     } finally {
       setLoading(false);
     }
-  }, [errorMessage, noteSchema, workspace]);
+  }, [errorMessage, noteSchema, sceneSchema, workspace]);
 
   useEffect(() => {
     void refresh();
@@ -262,11 +269,18 @@ export function NotesView({ workspace, active, onOpenSource, resetSignal }: Note
     );
   }
 
-  const sortedNotes = notes.slice().sort((a, b) => {
-    const openA = String(a.values.status ?? "open") === "done" ? 1 : 0;
-    const openB = String(b.values.status ?? "open") === "done" ? 1 : 0;
-    return openA - openB || b.mtimeMs - a.mtimeMs;
-  });
+  const isDone = (item: EntitySummary) => String(item.values.status ?? "open") === "done";
+  const openNotes = notes.filter((item) => !isDone(item));
+  const doneNotes = notes.filter(isDone);
+  // Both tabs share one board; resolved notes only differ by the stamp.
+  const visibleNotes = (tab === "open" ? openNotes : doneNotes)
+    .slice()
+    .sort((a, b) => b.mtimeMs - a.mtimeMs);
+  const sceneById = new Map(scenes.map((scene) => [scene.id, scene]));
+  const sceneForTarget = (target: string) => {
+    const file = target.replace(/\\/g, "/").split("/").pop() ?? "";
+    return sceneById.get(file.replace(/\.md$/i, "")) ?? null;
+  };
 
   return (
     <section className="view" key="notes-overview">
@@ -339,6 +353,28 @@ export function NotesView({ workspace, active, onOpenSource, resetSignal }: Note
             </div>
           )}
 
+          <SegmentedTabs
+            label={t.nav.notes}
+            tabs={[
+              {
+                id: "open",
+                label: t.documents.notesOpen,
+                icon: StickyNote,
+                active: tab === "open",
+                count: openNotes.length,
+                onSelect: () => setTab("open"),
+              },
+              {
+                id: "done",
+                label: t.documents.notesDone,
+                icon: Check,
+                active: tab === "done",
+                count: doneNotes.length,
+                onSelect: () => setTab("done"),
+              },
+            ]}
+          />
+
           {loading && <div className="split__hint">{t.list.loading}</div>}
           {!loading && error && (
             <EmptyState icon={StickyNote} title={t.list.errorTitle} body={error} />
@@ -348,6 +384,17 @@ export function NotesView({ workspace, active, onOpenSource, resetSignal }: Note
               icon={StickyNote}
               title={t.documents.noteEmptyTitle}
               body={t.documents.noteEmptyBody}
+            />
+          )}
+          {!loading && !error && notes.length > 0 && visibleNotes.length === 0 && (
+            <EmptyState
+              icon={tab === "done" ? Check : StickyNote}
+              title={tab === "done" ? t.documents.notesDone : t.documents.notesOpen}
+              body={
+                tab === "done"
+                  ? t.documents.notesDoneEmpty
+                  : t.documents.noteEmptyBody
+              }
             />
           )}
 
@@ -364,15 +411,17 @@ export function NotesView({ workspace, active, onOpenSource, resetSignal }: Note
             </div>
           )}
 
-          {!loading && !error && sortedNotes.length > 0 && (
+          {!loading && !error && visibleNotes.length > 0 && (
             <div className="note-board">
-              {sortedNotes.map((item) => {
+              {visibleNotes.map((item) => {
                 const target = String(item.values.target ?? "").trim();
                 const anchorLine = String(item.values.anchorLine ?? "").trim();
                 const status = String(item.values.status ?? "open");
+                const done = status === "done";
+                const scene = sceneForTarget(target);
                 return (
                   <div
-                    className={`note-card${status === "done" ? " note-card--done" : ""}`}
+                    className={`note-card${done ? " note-card--done" : ""}`}
                     key={item.id}
                   >
                     <button
@@ -381,17 +430,30 @@ export function NotesView({ workspace, active, onOpenSource, resetSignal }: Note
                       onClick={() => setSelectedNoteId(item.id)}
                     >
                       <span className="note-card__tape" aria-hidden="true" />
-                      <span className="note-card__title">{item.title}</span>
+                      <span className={`note-card__title${done ? " note-card__title--done" : ""}`}>
+                        {item.title}
+                      </span>
                       {notePreview(item.values) && (
                         <span className="note-card__body">{notePreview(item.values)}</span>
                       )}
-                      {(target || anchorLine) && (
-                        <span className="note-card__ref">
-                          {target}
-                          {anchorLine ? ` · L${anchorLine}` : ""}
+                      {(scene || target) && (
+                        <span className="note-card__scene">
+                          <span className="note-card__scene-name">
+                            {scene
+                              ? `${scene.values.chapter ? `${t.map.chapter} ${scene.values.chapter} · ` : ""}${scene.title}`
+                              : target}
+                          </span>
+                          {anchorLine && <em>L{anchorLine}</em>}
                         </span>
                       )}
-                      <span className="note-card__status">{statusLabel(status)}</span>
+                      {done ? (
+                        <span className="note-card__stamp">
+                          <Check size={10} />
+                          {statusLabel(status)}
+                        </span>
+                      ) : (
+                        <span className="note-card__status">{statusLabel(status)}</span>
+                      )}
                     </button>
                     <button
                       type="button"

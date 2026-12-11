@@ -2241,6 +2241,62 @@
   border-color: var(--border);
 }
 
+.note-card__title--done {
+  text-decoration: line-through;
+  text-decoration-thickness: 1px;
+  text-decoration-color: color-mix(in srgb, var(--text) 45%, transparent);
+}
+
+.note-card__scene {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+  min-width: 0;
+  margin-top: auto;
+}
+
+.note-card__scene-name {
+  overflow: hidden;
+  padding: 2px 8px;
+  font-size: calc(10.5px * var(--font-scale));
+  font-weight: 650;
+  color: color-mix(in srgb, var(--warning) 32%, var(--text));
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  background: color-mix(in srgb, var(--warning) 16%, transparent);
+  border: 1px solid color-mix(in srgb, var(--warning) 38%, transparent);
+  border-radius: var(--radius-full);
+}
+
+.note-card__scene em {
+  flex: 0 0 auto;
+  font-family: var(--font-mono);
+  font-size: calc(9.5px * var(--font-scale));
+  font-style: normal;
+  color: var(--text-faint);
+}
+
+.note-card__stamp {
+  position: absolute;
+  right: 10px;
+  bottom: 10px;
+  display: inline-flex;
+  gap: 4px;
+  align-items: center;
+  padding: 2px 8px;
+  font-family: var(--font-mono);
+  font-size: calc(9px * var(--font-scale));
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  color: color-mix(in srgb, var(--accent) 70%, var(--text));
+  text-transform: uppercase;
+  pointer-events: none;
+  border: 2px double currentColor;
+  border-radius: 3px;
+  opacity: 0.65;
+  transform: rotate(-7deg);
+}
+
 .note-card__delete {
   position: absolute;
   top: 6px;
