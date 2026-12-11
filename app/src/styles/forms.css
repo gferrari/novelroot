@@ -1430,11 +1430,15 @@
 
 /* ---------- Movement rows ---------- */
 
+/*
+  Structure reads as an outline, not a traffic light: neutral cards and a
+  typographic movement kicker. The movement colours stay in the Map view,
+  where they carry meaning instead of decorating every row.
+*/
 .movement-row {
-  padding: 8px 10px 10px;
-  background: color-mix(in srgb, var(--mov) 3%, var(--bg-elevated));
+  padding: 10px 12px 12px;
+  background: var(--bg-elevated);
   border: 1px solid var(--border);
-  border-left: 2px solid var(--mov);
   border-radius: var(--radius-md);
 }
 
@@ -1470,9 +1474,11 @@
 
 .movement-row__head {
   display: flex;
-  gap: 8px;
+  gap: 10px;
   align-items: center;
+  padding-bottom: 8px;
   margin-bottom: 8px;
+  border-bottom: 1px solid color-mix(in srgb, var(--border) 65%, transparent);
 }
 
 .movement-row__desc {
@@ -1490,12 +1496,13 @@
 }
 
 .movement-row__count {
-  padding: 1px 6px;
+  padding: 1px 7px;
   font-family: var(--font-mono);
   font-size: calc(9.5px * var(--font-scale));
   color: var(--text-faint);
   white-space: nowrap;
-  background: color-mix(in srgb, var(--mov) 7%, transparent);
+  background: transparent;
+  border: 1px solid var(--border);
   border-radius: 999px;
 }
 
@@ -1537,11 +1544,17 @@
   display: inline-flex;
   gap: 5px;
   align-items: center;
-  font-size: calc(10.5px * var(--font-scale));
-  font-weight: 600;
-  color: var(--mov);
+  font-family: var(--font-mono);
+  font-size: calc(9.5px * var(--font-scale));
+  font-weight: 650;
+  color: var(--text-muted);
   text-transform: uppercase;
-  letter-spacing: 0.06em;
+  letter-spacing: 0.14em;
+}
+
+/* The outline does not need coloured dots; the word already names the beat. */
+.movement-row .dot {
+  display: none;
 }
 
 .dot {
