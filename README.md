@@ -15,10 +15,10 @@ exporters can be added as external tools.
 
 ## Status
 
-NovelRoot has eight content sections, a Projects Center, workspace creation/switching, open-file
+NovelRoot has nine content sections, a Projects Center, workspace creation/switching, open-file
 watching, serialized writes, autosave, Media, project custom-field settings, safe script conditions,
-flow maps, simulation, Kindle-style reading notes anchored to script excerpts, and a desktop-style
-application menu. **The Midnight Relay** is the only
+flow maps, simulation, Kindle-style reading notes anchored to script excerpts, local voice reading,
+FTP sync through the workspace and a desktop-style application menu. **The Midnight Relay** is the only
 versioned demo. The Windows executable builds with `tauri:build --no-bundle`; installer generation
 and release signing are separate decisions. See [`docs/status.md`](docs/status.md).
 
@@ -36,6 +36,10 @@ Existing NovelMark workspaces remain supported: `novelmark.json`, `.novelmark/`,
   the requested edit to that passage and mark it done.
 - **Voice reading:** read a script aloud with a local text-to-speech engine, one voice per
   character, one audio file per scene, generated on demand or for the whole script.
+- **Notes as a section:** anchored notes and loose ideas live on their own board, split into open
+  and resolved, grouped by scene, with search and a stamp for what is done.
+- **Sync that respects deletions:** notes can travel between desktop and phone over FTP, and an
+  explicit deletion propagates instead of resurrecting the file.
 - **Portable by design:** projects, Media and backups travel with your workspace folder.
 - **Optional MCP:** an agent can work on the same workspace without a proprietary database.
 
@@ -44,6 +48,18 @@ Existing NovelMark workspaces remain supported: `novelmark.json`, `.novelmark/`,
 **Home — project context and quick access.**
 
 ![NovelRoot home with The Midnight Relay](docs/images/novelroot-home.png)
+
+**Structure — chapters and movements as an outline, with the scene sheet one click away.**
+
+![NovelRoot structure tree for The Midnight Relay](docs/images/novelroot-structure.jpg)
+
+**Notes — a board of paper notes, open or resolved, grouped by the scene they belong to.**
+
+![NovelRoot notes board with anchored notes](docs/images/novelroot-notes.jpg)
+
+**Cast — character sheets as index cards, with a separate writing voice and TTS voice.**
+
+![NovelRoot cast index cards](docs/images/novelroot-cast.jpg)
 
 **Script map — branches and endings derived from Markdown.**
 
