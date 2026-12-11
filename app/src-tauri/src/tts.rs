@@ -293,6 +293,12 @@ fn read_voice_catalog(dir: &Path) -> Result<Vec<TtsVoice>, String> {
             continue;
         }
         let text = |key: &str| value.get(key).and_then(|v| v.as_str()).unwrap_or("").to_string();
+        // The catalog lists voices that may not be downloaded yet: never
+        // offer one whose file is missing, or generation fails later.
+        let filename = text("filename");
+        if !filename.is_empty() && !dir.join(&filename).is_file() {
+            continue;
+        }
         voices.push(TtsVoice {
             id,
             name: text("name"),
