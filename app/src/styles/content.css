@@ -2096,16 +2096,23 @@
 }
 
 .script-reader__tts {
+  /* Floats over the reading column: always at the top while scrolling, but
+     aligned with the content instead of the whole window. */
+  position: sticky;
+  top: 10px;
+  z-index: 20;
   display: flex;
   flex-wrap: wrap;
   gap: 8px 12px;
   align-items: center;
   width: min(840px, 100%);
-  margin: 0 auto 14px;
-  padding: 8px 12px;
-  background: var(--bg-elevated);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
+  margin: 0 auto 16px;
+  padding: 8px 14px;
+  background: color-mix(in srgb, var(--bg-elevated) 88%, transparent);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-full);
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.24);
+  backdrop-filter: blur(10px);
 }
 
 .script-reader__tts-label {
