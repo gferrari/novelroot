@@ -34,7 +34,7 @@ describe("plugin preferences", () => {
     const stored = storage.values.get(PLUGIN_STORAGE_KEY);
     expect(stored).toBeTruthy();
     expect(JSON.parse(stored ?? "")).toEqual({
-      enabled: { clock: false, pomodoro: true, quickCapture: true, sync: true },
+      enabled: { clock: false, pomodoro: true, quickCapture: true, sync: false },
       settings: {
         clock: { format: "24", seconds: false, date: false },
         pomodoro: { focusMinutes: "25", shortBreakMinutes: "5", longBreakMinutes: "15" },
