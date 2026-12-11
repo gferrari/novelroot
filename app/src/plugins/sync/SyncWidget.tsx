@@ -372,6 +372,22 @@ export function SyncWidget({ workspace }: PluginWidgetProps) {
                           <div className="sync-auto-folder">{automaticRoot}</div>
                           <small>{t.plugins.sync.folderAuto}</small>
                         </div>
+                        <label className="sync-field sync-field--wide">
+                          <span>{t.plugins.sync.converter}</span>
+                          <input
+                            className="input"
+                            value={config.converterPath ?? ""}
+                            autoCapitalize="none"
+                            autoCorrect="off"
+                            onChange={(event) => {
+                              const converterPath = event.target.value;
+                              setConfig((current) =>
+                                current ? { ...current, converterPath } : current,
+                              );
+                            }}
+                          />
+                          <small>{t.plugins.sync.converterHint}</small>
+                        </label>
                       </div>
 
                       <div className="sync-actions">

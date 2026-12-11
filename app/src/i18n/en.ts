@@ -327,6 +327,8 @@ export const en: Dictionary = {
       noOperations: "No changes.",
       close: "Close",
       folderAuto: "The app creates and manages this folder itself, relative to your FTP home folder.",
+      converter: "Audio converter",
+      converterHint: "Path to the executable (ffmpeg) that compresses voice audio before syncing. Typed by hand.",
     },
   },
   themes: {

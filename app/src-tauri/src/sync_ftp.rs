@@ -49,6 +49,9 @@ pub struct SyncConfigFile {
     pub remote: FtpRemoteConfig,
     #[serde(default)]
     pub last_sync_at: Option<String>,
+    /// Optional audio converter (ffmpeg) used to compress voice audio before sync.
+    #[serde(default)]
+    pub converter_path: String,
 }
 
 #[derive(Debug, Serialize)]
@@ -111,6 +114,7 @@ impl Default for SyncConfigFile {
             enabled: true,
             remote: FtpRemoteConfig::default(),
             last_sync_at: None,
+            converter_path: String::new(),
         }
     }
 }
@@ -220,6 +224,7 @@ fn default_config(_workspace: &Path) -> SyncConfigFile {
             ..Default::default()
         },
         last_sync_at: None,
+        converter_path: String::new(),
     }
 }
 

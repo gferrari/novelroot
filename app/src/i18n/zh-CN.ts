@@ -319,6 +319,8 @@ export const zhCN: Dictionary = {
       noOperations: "没有变化。",
       close: "关闭",
       folderAuto: "应用会自动创建并管理此文件夹，相对于你的 FTP 主目录。",
+      converter: "音频转换器",
+      converterHint: "同步前用于压缩语音音频的可执行文件（ffmpeg）路径，需手动填写。",
     },
 
   },

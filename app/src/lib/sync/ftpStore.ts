@@ -19,6 +19,8 @@ export type SyncConfigFile = {
   enabled: boolean;
   remote: FtpRemoteConfig;
   lastSyncAt: string | null;
+  /** Optional ffmpeg path for compressing voice audio before sync. */
+  converterPath?: string;
 };
 
 export type RemoteEntry = {

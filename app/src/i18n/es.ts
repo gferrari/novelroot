@@ -332,6 +332,8 @@ export const es = {
       noOperations: "No había cambios.",
       close: "Cerrar",
       folderAuto: "La app crea y administra esta carpeta sola, relativa a tu carpeta FTP.",
+      converter: "Convertidor de audio",
+      converterHint: "Ruta al ejecutable (ffmpeg) que comprime el audio de voz antes de sincronizarlo. Se escribe a mano.",
     },
   },
   themes: {
