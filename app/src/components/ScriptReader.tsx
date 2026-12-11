@@ -32,6 +32,7 @@ import {
   findAnchorMatches,
   noteTitleFromBody,
   readingNotesForScript,
+  selectionTextWithoutSpeakers,
   type AnchorItem,
   type ReadingNote,
 } from "../lib/scriptAnchors";
@@ -426,12 +427,14 @@ export function ScriptReader({
       setPending(null);
       return;
     }
-    const excerpt = capAnchoredExcerpt(selection.toString());
+    const range = selection.getRangeAt(0);
+    const excerpt = capAnchoredExcerpt(
+      selectionTextWithoutSpeakers(range, selection.toString()),
+    );
     if (excerpt.length < 2) {
       setPending(null);
       return;
     }
-    const range = selection.getRangeAt(0);
     const node = range.commonAncestorContainer;
     const element =
       node.nodeType === Node.ELEMENT_NODE

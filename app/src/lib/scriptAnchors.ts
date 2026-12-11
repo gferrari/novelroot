@@ -157,32 +157,96 @@ export function anchorLineForExcerpt(content: string, excerpt: string): number {
   return content.slice(0, range.start).split(/\r?\n/).length;
 }
 
+/** Every occurrence of `excerpt`, exact first, then whitespace-normalized. */
+function excerptRanges(text: string, excerpt: string): Array<{ start: number; end: number }> {
+  const ranges: Array<{ start: number; end: number }> = [];
+  let from = 0;
+  while (true) {
+    const at = text.indexOf(excerpt, from);
+    if (at < 0) break;
+    ranges.push({ start: at, end: at + excerpt.length });
+    from = at + 1;
+  }
+  if (ranges.length > 0) return ranges;
+  const { norm, map } = normalizeWithMap(text);
+  const needle = excerpt.replace(/\s+/g, " ").trim();
+  if (!needle) return [];
+  from = 0;
+  while (true) {
+    const at = norm.indexOf(needle, from);
+    if (at < 0) break;
+    ranges.push({ start: map[at], end: map[at + needle.length - 1] + 1 });
+    from = at + 1;
+  }
+  return ranges;
+}
+
 /**
- * Assigns each note to the first rendered item containing its excerpt.
- * Longer excerpts claim their range first; a note whose range overlaps an
- * already-claimed one tries the next item instead of nesting marks.
+ * Assigns each note to the rendered item(s) containing its excerpt. Items are
+ * matched over the concatenated reading stream, so a selection that spans two
+ * paragraphs (or a dialogue and the next narration) still anchors; each item
+ * receives the part of the range that falls inside it. Longer excerpts claim
+ * first, and a note that only overlaps already-claimed text tries the next
+ * occurrence instead of nesting marks.
  */
 export function findAnchorMatches(
   items: readonly AnchorItem[],
   notes: readonly ReadingNote[],
 ): Map<string, AnchorMatch[]> {
+  const stream = items.map((item) => item.text).join("\n\n");
+  const spans: Array<{ key: string; start: number; end: number }> = [];
+  let offset = 0;
+  items.forEach((item, index) => {
+    if (index > 0) offset += 2; // the "\n\n" separator
+    spans.push({ key: item.key, start: offset, end: offset + item.text.length });
+    offset += item.text.length;
+  });
+
   const result = new Map<string, AnchorMatch[]>();
   const ordered = [...notes].sort(
     (a, b) => b.anchorText.length - a.anchorText.length || a.id.localeCompare(b.id),
   );
   for (const note of ordered) {
-    for (const item of items) {
-      const range = excerptRangeInText(item.text, note.anchorText);
-      if (!range) continue;
-      const existing = result.get(item.key) ?? [];
-      if (existing.some((match) => range.start < match.end && range.end > match.start)) {
-        continue;
+    for (const range of excerptRanges(stream, note.anchorText)) {
+      const pieces = spans.flatMap((span) => {
+        const start = Math.max(range.start, span.start);
+        const end = Math.min(range.end, span.end);
+        return end > start
+          ? [{ key: span.key, start: start - span.start, end: end - span.start }]
+          : [];
+      });
+      if (pieces.length === 0) continue;
+      const overlaps = pieces.some((piece) =>
+        (result.get(piece.key) ?? []).some(
+          (match) => piece.start < match.end && piece.end > match.start,
+        ),
+      );
+      if (overlaps) continue;
+      for (const piece of pieces) {
+        const existing = result.get(piece.key) ?? [];
+        existing.push({ start: piece.start, end: piece.end, note });
+        existing.sort((a, b) => a.start - b.start);
+        result.set(piece.key, existing);
       }
-      existing.push({ start: range.start, end: range.end, note });
-      existing.sort((a, b) => a.start - b.start);
-      result.set(item.key, existing);
       break;
     }
   }
   return result;
+}
+
+/**
+ * Text of a selection without speaker labels (`<strong>`), so a whole
+ * dialogue line anchors to the spoken text rather than "Name: text".
+ */
+export function selectionTextWithoutSpeakers(range: Range, fallback: string): string {
+  try {
+    const fragment = range.cloneContents();
+    const container = document.createElement("div");
+    container.appendChild(fragment);
+    for (const strong of container.querySelectorAll("strong")) strong.remove();
+    const text = container.textContent ?? "";
+    return text.trim() ? text : fallback;
+  } catch {
+    return fallback;
+  }
 }

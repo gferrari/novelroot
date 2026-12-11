@@ -136,6 +136,24 @@ describe("findAnchorMatches", () => {
     expect(matches.get("d:1")).toMatchObject([{ note: { id: "b" } }]);
   });
 
+  it("anchors a selection that spans two paragraphs", () => {
+    const first = "Entre los árboles, un cartel. La lluvia ya lo está borrando.";
+    const second = "El cartel. Sigo manejando hacia el cartel.";
+    const matches = findAnchorMatches(
+      [
+        { key: "n:0", text: first },
+        { key: "n:1", text: second },
+      ],
+      [note("span", "La lluvia ya lo está borrando.\n\nEl cartel. Sigo")],
+    );
+    const [start] = matches.get("n:0") ?? [];
+    const [end] = matches.get("n:1") ?? [];
+    expect(start.note.id).toBe("span");
+    expect(first.slice(start.start, start.end)).toBe("La lluvia ya lo está borrando.");
+    expect(end.note.id).toBe("span");
+    expect(second.slice(end.start, end.end)).toBe("El cartel. Sigo");
+  });
+
   it("lets the longer excerpt claim an overlapping range", () => {
     const matches = findAnchorMatches(
       [{ key: "n:0", text: "uno dos tres cuatro" }],
