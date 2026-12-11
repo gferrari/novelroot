@@ -52,6 +52,8 @@ export function readingNotesForScript(
     if (!target) continue;
     const normalized = target.toLowerCase();
     if (normalized !== wanted && normalized !== sceneId) continue;
+    // A resolved note stops marking the script; it stays in the Notes board.
+    if (String(values.status || "open") === "done") continue;
     const anchorText = String(values.anchorText ?? "").trim();
     if (!anchorText) continue;
     const anchorLine = Number.parseInt(String(values.anchorLine ?? ""), 10) || 0;

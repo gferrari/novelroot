@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { ArrowLeft, Check, Plus, StickyNote, Trash2, TriangleAlert } from "lucide-react";
+import { ArrowLeft, ArrowRight, Check, Plus, StickyNote, Trash2, TriangleAlert } from "lucide-react";
 import { useConfirm } from "../components/ConfirmProvider";
 import { EmptyState } from "../components/EmptyState";
 import { SegmentedTabs } from "../components/SegmentedTabs";
@@ -193,6 +193,17 @@ export function NotesView({ workspace, active, onOpenSource, resetSignal }: Note
     statusOptions.find((option) => option.value === String(value))?.label ??
     String(value ?? "");
 
+  const sceneById = new Map(scenes.map((scene) => [scene.id, scene]));
+  const sceneForTarget = (target: string) => {
+    const file = target.replace(/\\/g, "/").split("/").pop() ?? "";
+    return sceneById.get(file.replace(/\.md$/i, "")) ?? null;
+  };
+  const openScene = (sceneId: string) =>
+    onOpenSource(`${workspace}/script/${sceneId}.md`);
+  const selectedScene = selectedNote
+    ? sceneForTarget(String(selectedNote.values.target ?? ""))
+    : null;
+
   if (selectedNote) {
     return (
       <section className="view" key={`note-${selectedNote.id}`}>
@@ -204,6 +215,16 @@ export function NotesView({ workspace, active, onOpenSource, resetSignal }: Note
                 {t.documents.backToNotes}
               </button>
               <span className="detail-bar__spacer" />
+              {selectedScene && (
+                <button
+                  type="button"
+                  className="btn btn--ghost"
+                  onClick={() => openScene(selectedScene.id)}
+                >
+                  <ArrowRight />
+                  {t.documents.goToScene}
+                </button>
+              )}
               <button
                 type="button"
                 className="btn btn--ghost detail-danger"
@@ -276,11 +297,6 @@ export function NotesView({ workspace, active, onOpenSource, resetSignal }: Note
   const visibleNotes = (tab === "open" ? openNotes : doneNotes)
     .slice()
     .sort((a, b) => b.mtimeMs - a.mtimeMs);
-  const sceneById = new Map(scenes.map((scene) => [scene.id, scene]));
-  const sceneForTarget = (target: string) => {
-    const file = target.replace(/\\/g, "/").split("/").pop() ?? "";
-    return sceneById.get(file.replace(/\.md$/i, "")) ?? null;
-  };
 
   return (
     <section className="view" key="notes-overview">
@@ -424,28 +440,41 @@ export function NotesView({ workspace, active, onOpenSource, resetSignal }: Note
                     className={`note-card${done ? " note-card--done" : ""}`}
                     key={item.id}
                   >
+                    <span className="note-card__tape" aria-hidden="true" />
                     <button
                       type="button"
                       className="note-card__open"
                       onClick={() => setSelectedNoteId(item.id)}
                     >
-                      <span className="note-card__tape" aria-hidden="true" />
                       <span className={`note-card__title${done ? " note-card__title--done" : ""}`}>
                         {item.title}
                       </span>
                       {notePreview(item.values) && (
                         <span className="note-card__body">{notePreview(item.values)}</span>
                       )}
-                      {(scene || target) && (
-                        <span className="note-card__scene">
+                    </button>
+                    <div className="note-card__footer">
+                      {scene ? (
+                        <button
+                          type="button"
+                          className="note-card__scene note-card__scene--link"
+                          title={t.documents.goToScene}
+                          onClick={() => openScene(scene.id)}
+                        >
                           <span className="note-card__scene-name">
-                            {scene
-                              ? `${scene.values.chapter ? `${t.map.chapter} ${scene.values.chapter} · ` : ""}${scene.title}`
-                              : target}
+                            {scene.values.chapter
+                              ? `${t.map.chapter} ${scene.values.chapter} · `
+                              : ""}
+                            {scene.title}
                           </span>
                           {anchorLine && <em>L{anchorLine}</em>}
+                        </button>
+                      ) : target ? (
+                        <span className="note-card__scene">
+                          <span className="note-card__scene-name">{target}</span>
+                          {anchorLine && <em>L{anchorLine}</em>}
                         </span>
-                      )}
+                      ) : null}
                       {done ? (
                         <span className="note-card__stamp">
                           <Check size={10} />
@@ -454,7 +483,7 @@ export function NotesView({ workspace, active, onOpenSource, resetSignal }: Note
                       ) : (
                         <span className="note-card__status">{statusLabel(status)}</span>
                       )}
-                    </button>
+                    </div>
                     <button
                       type="button"
                       className="note-card__delete"

@@ -590,6 +590,7 @@ export const zhCN: Dictionary = {
     notesOpen: "未完成",
     notesDone: "已完成",
     notesDoneEmpty: "还没有已完成的笔记。",
+    goToScene: "前往场景",
     newDocument: "新建文档",
     newNote: "新建笔记",
     titleLabel: "标题",

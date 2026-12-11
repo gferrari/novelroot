@@ -2130,6 +2130,8 @@
 
 .note-card {
   position: relative;
+  display: flex;
+  flex-direction: column;
   min-height: 156px;
   background:
     repeating-linear-gradient(
@@ -2207,12 +2209,11 @@
 
 .note-card__open {
   display: flex;
+  flex: 1;
   flex-direction: column;
   gap: 7px;
   width: 100%;
-  height: 100%;
-  min-height: 156px;
-  padding: 22px 13px 12px;
+  padding: 22px 13px 8px;
   color: inherit;
   text-align: left;
   background: transparent;
@@ -2261,6 +2262,7 @@
 }
 
 .note-card__status {
+  margin-left: auto;
   align-self: flex-start;
   padding: 1px 7px;
   font-size: calc(9px * var(--font-scale));
@@ -2282,12 +2284,34 @@
   text-decoration-color: color-mix(in srgb, var(--text) 45%, transparent);
 }
 
+.note-card__footer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  padding: 0 13px 12px;
+  margin-top: auto;
+}
+
 .note-card__scene {
   display: flex;
   gap: 8px;
   align-items: baseline;
   min-width: 0;
-  margin-top: auto;
+}
+
+.note-card__scene--link {
+  padding: 0;
+  color: inherit;
+  text-align: left;
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+}
+
+.note-card__scene--link:hover .note-card__scene-name {
+  border-color: var(--text-muted);
+  color: var(--text);
 }
 
 .note-card__scene-name {
@@ -2312,10 +2336,8 @@
 }
 
 .note-card__stamp {
-  position: absolute;
-  right: 10px;
-  bottom: 10px;
   display: inline-flex;
+  margin-left: auto;
   gap: 4px;
   align-items: center;
   padding: 2px 8px;

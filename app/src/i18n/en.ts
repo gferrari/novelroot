@@ -599,6 +599,7 @@ export const en: Dictionary = {
     notesOpen: "Open",
     notesDone: "Done",
     notesDoneEmpty: "No resolved notes yet.",
+    goToScene: "Go to scene",
     newDocument: "New document",
     newNote: "New note",
     titleLabel: "Title",

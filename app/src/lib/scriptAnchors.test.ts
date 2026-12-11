@@ -68,12 +68,13 @@ describe("readingNotesForScript", () => {
       ],
       "script/e1_1.md",
     );
-    expect(notes.map((entry) => entry.id)).toEqual(["n1", "por-id", "n2"]);
+    // n1 is resolved: it no longer marks the script.
+    expect(notes.map((entry) => entry.id)).toEqual(["por-id", "n2"]);
     expect(notes[0]).toMatchObject({
-      body: "nota uno",
-      status: "done",
-      anchorLine: 3,
-      anchorText: "primer fragmento",
+      body: "nota por id",
+      status: "open",
+      anchorLine: 5,
+      anchorText: "fragmento por id",
     });
   });
 });

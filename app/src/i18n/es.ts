@@ -611,6 +611,7 @@ export const es = {
     notesOpen: "Abiertas",
     notesDone: "Resueltas",
     notesDoneEmpty: "No hay notas resueltas todavía.",
+    goToScene: "Ir a la escena",
     newDocument: "Nuevo documento",
     newNote: "Nueva nota",
     titleLabel: "Título",
