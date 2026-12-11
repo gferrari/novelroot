@@ -49,6 +49,7 @@ import { ScriptListView } from "./views/ScriptListView";
 import { SettingsView, type SettingsSection } from "./views/SettingsView";
 import { StructureView } from "./views/StructureView";
 import { LocationsView } from "./views/LocationsView";
+import { NotesView } from "./views/NotesView";
 
 function relativePath(workspace: string, path: string): string {
   return path.startsWith(workspace)
@@ -597,6 +598,12 @@ function NovelRootApp() {
         />
       ) : view === "documents" ? (
         <DocumentsView
+          workspace={workspace}
+          onOpenSource={openFile}
+          resetSignal={homeRequest}
+        />
+      ) : view === "notes" ? (
+        <NotesView
           workspace={workspace}
           active={active}
           onOpenSource={openFile}

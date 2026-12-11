@@ -9,6 +9,7 @@ export type WorkspaceCounts = {
   cast: number;
   locations: number;
   documents: number;
+  notes: number;
   media: number;
 };
 
@@ -19,6 +20,7 @@ const EMPTY: WorkspaceCounts = {
   cast: 0,
   locations: 0,
   documents: 0,
+  notes: 0,
   media: 0,
 };
 
@@ -78,7 +80,7 @@ export function useWorkspaceCounts(workspace: string | null) {
       count(`${workspace}/notes`),
       countMedia(workspace),
     ]);
-    setCounts({ bible, structure, script, cast, locations, documents: documents + notes, media });
+    setCounts({ bible, structure, script, cast, locations, documents, notes, media });
   }, [workspace]);
 
   useEffect(() => {

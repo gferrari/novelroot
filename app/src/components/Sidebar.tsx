@@ -8,6 +8,7 @@ import {
   ListTree,
   PenLine,
   Star,
+  StickyNote,
   Users,
   X,
   type LucideIcon,
@@ -30,6 +31,7 @@ const NAV: { id: ViewId; icon: LucideIcon }[] = [
   { id: "cast", icon: Users },
   { id: "locations", icon: Globe },
   { id: "documents", icon: FileText },
+  { id: "notes", icon: StickyNote },
   { id: "media", icon: Image },
 ];
 

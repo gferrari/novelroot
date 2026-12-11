@@ -2,7 +2,7 @@ import type { FolderId } from "../../../core/src/schema/types.ts";
 
 export type { FolderId } from "../../../core/src/schema/types.ts";
 
-export const VIEW_IDS = ["home", "bible", "structure", "script", "cast", "locations", "documents", "media"] as const;
+export const VIEW_IDS = ["home", "bible", "structure", "script", "cast", "locations", "documents", "notes", "media"] as const;
 export type ViewId = (typeof VIEW_IDS)[number];
 
 /**
@@ -15,7 +15,8 @@ export const VIEW_FOLDERS: Record<Exclude<ViewId, "home">, FolderId[]> = {
   script: ["script"],
   cast: ["cast", "style"],
   locations: ["locations"],
-  documents: ["documents", "notes"],
+  documents: ["documents"],
+  notes: ["notes"],
   media: ["media"],
 };
 

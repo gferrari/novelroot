@@ -174,6 +174,7 @@ export const es = {
     cast: "Elenco",
     locations: "Locaciones",
     documents: "Documentos",
+    notes: "Notas",
     media: "Media",
   },
   navHints: {
@@ -184,7 +185,8 @@ export const es = {
     cast: "Ctrl 5",
     locations: "Ctrl 6",
     documents: "Ctrl 7",
-    media: "Ctrl 8",
+    notes: "Ctrl 8",
+    media: "Ctrl 9",
   },
   viewSubtitles: {
     bible: "La base canónica: sinopsis, resumen y reglas globales de la historia.",
@@ -192,7 +194,8 @@ export const es = {
     script: "El borrador de cada escena, separado de su ficha.",
     cast: "Fichas de personaje y reglas de voz, cada una en su archivo.",
     locations: "Lugares, atmósfera y contexto de cada escena.",
-    documents: "Prosa libre y notas para la IA. Todo lo que esté en documents/ aparece acá.",
+    documents: "Prosa libre para la IA. Todo lo que esté en documents/ aparece acá.",
+    notes: "Notas del proyecto: ideas sueltas y anotaciones ancladas a un guion.",
     media: "Fondos, retratos, sprites y audio dentro del proyecto.",
   },
   sections: {

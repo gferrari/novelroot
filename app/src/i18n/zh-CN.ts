@@ -166,6 +166,7 @@ export const zhCN: Dictionary = {
     cast: "角色",
     locations: "地点",
     documents: "文档",
+    notes: "笔记",
     media: "素材",
   },
   navHints: {
@@ -176,7 +177,8 @@ export const zhCN: Dictionary = {
     cast: "Ctrl 5",
     locations: "Ctrl 6",
     documents: "Ctrl 7",
-    media: "Ctrl 8",
+    notes: "Ctrl 8",
+    media: "Ctrl 9",
   },
   viewSubtitles: {
     bible: "故事的规范基础：梗概、摘要和全局规则。",
@@ -184,7 +186,8 @@ export const zhCN: Dictionary = {
     script: "每个场景的草稿，与场景卡片分开保存。",
     cast: "角色卡片和文风规则，各自独立成文件。",
     locations: "每个场景的地点、氛围和上下文。",
-    documents: "供 AI 使用的自由文本和笔记。documents/ 中的所有内容都会显示在这里。",
+    documents: "供 AI 使用的自由文本。documents/ 中的所有内容都会显示在这里。",
+    notes: "项目笔记：零散的想法和锚定到剧本的批注。",
     media: "项目内的背景、立绘、立绘差分和音频。",
   },
   sections: {

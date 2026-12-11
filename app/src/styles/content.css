@@ -1966,6 +1966,155 @@
   color: var(--danger);
 }
 
+/* ---------- Notes board ---------- */
+
+.note-board {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(232px, 1fr));
+  gap: 18px 16px;
+  padding-top: 6px;
+}
+
+.note-card {
+  position: relative;
+  min-height: 156px;
+  background:
+    repeating-linear-gradient(
+      transparent 0 23px,
+      color-mix(in srgb, var(--warning) 13%, transparent) 23px 24px
+    ),
+    linear-gradient(
+      180deg,
+      color-mix(in srgb, var(--warning) 30%, var(--bg-elevated)),
+      color-mix(in srgb, var(--warning) 15%, var(--bg-elevated))
+    );
+  border: 1px solid color-mix(in srgb, var(--warning) 52%, var(--border));
+  border-radius: 3px 12px 3px 3px;
+  box-shadow:
+    0 10px 22px rgba(0, 0, 0, 0.2),
+    0 2px 5px rgba(0, 0, 0, 0.14);
+  transform: rotate(-0.5deg);
+  transition:
+    transform var(--dur) var(--ease),
+    box-shadow var(--dur) var(--ease);
+}
+
+.note-card:nth-child(3n + 2) {
+  transform: rotate(0.55deg);
+}
+
+.note-card:nth-child(3n) {
+  transform: rotate(-0.15deg);
+}
+
+.note-card:hover {
+  box-shadow:
+    0 14px 28px rgba(0, 0, 0, 0.26),
+    0 3px 7px rgba(0, 0, 0, 0.16);
+  transform: translateY(-3px) rotate(0deg);
+}
+
+.note-card--done {
+  opacity: 0.62;
+}
+
+.note-card__open {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  width: 100%;
+  height: 100%;
+  min-height: 156px;
+  padding: 22px 13px 12px;
+  color: inherit;
+  text-align: left;
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+}
+
+.note-card__tape {
+  position: absolute;
+  top: -9px;
+  left: 50%;
+  width: 72px;
+  height: 17px;
+  background: color-mix(in srgb, var(--warning) 34%, transparent);
+  border: 1px solid color-mix(in srgb, var(--warning) 45%, transparent);
+  border-radius: 2px;
+  opacity: 0.9;
+  transform: translateX(-50%) rotate(-2deg);
+}
+
+.note-card__title {
+  padding-right: 18px;
+  font-size: calc(12.5px * var(--font-scale));
+  font-weight: 650;
+  line-height: 1.35;
+}
+
+.note-card__body {
+  display: -webkit-box;
+  overflow: hidden;
+  font-size: calc(11.5px * var(--font-scale));
+  line-height: 1.5;
+  color: var(--text-muted);
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+}
+
+.note-card__ref {
+  margin-top: auto;
+  overflow: hidden;
+  font-family: var(--font-mono);
+  font-size: calc(9.5px * var(--font-scale));
+  color: var(--text-faint);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.note-card__status {
+  align-self: flex-start;
+  padding: 1px 7px;
+  font-size: calc(9px * var(--font-scale));
+  color: color-mix(in srgb, var(--warning) 55%, var(--text));
+  background: color-mix(in srgb, var(--warning) 18%, transparent);
+  border: 1px solid color-mix(in srgb, var(--warning) 40%, transparent);
+  border-radius: var(--radius-full);
+}
+
+.note-card--done .note-card__status {
+  color: var(--text-muted);
+  background: transparent;
+  border-color: var(--border);
+}
+
+.note-card__delete {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  display: grid;
+  width: 22px;
+  height: 22px;
+  place-items: center;
+  color: inherit;
+  background: transparent;
+  border: 0;
+  border-radius: var(--radius-full);
+  opacity: 0;
+  transition: opacity var(--dur) var(--ease);
+}
+
+.note-card:hover .note-card__delete,
+.note-card__delete:focus-visible {
+  opacity: 0.7;
+}
+
+.note-card__delete:hover {
+  background: color-mix(in srgb, var(--danger) 18%, transparent);
+  opacity: 1;
+}
+
 .tts-batch {
   display: flex;
   flex-wrap: wrap;

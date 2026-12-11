@@ -170,6 +170,7 @@ export const en: Dictionary = {
     cast: "Cast",
     locations: "Locations",
     documents: "Documents",
+    notes: "Notes",
     media: "Media",
   },
   navHints: {
@@ -180,7 +181,8 @@ export const en: Dictionary = {
     cast: "Ctrl 5",
     locations: "Ctrl 6",
     documents: "Ctrl 7",
-    media: "Ctrl 8",
+    notes: "Ctrl 8",
+    media: "Ctrl 9",
   },
   viewSubtitles: {
     bible: "The canonical foundation: the story's synopsis, summary and global rules.",
@@ -188,7 +190,8 @@ export const en: Dictionary = {
     script: "Each scene's draft, kept separate from its sheet.",
     cast: "Character sheets and voice rules, each in its own file.",
     locations: "Places, atmosphere and context for each scene.",
-    documents: "Free-form prose and notes for the AI. Everything in documents/ appears here.",
+    documents: "Free-form prose for the AI. Everything in documents/ appears here.",
+    notes: "Project notes: loose ideas and annotations anchored to a script.",
     media: "Backgrounds, portraits, sprites and audio inside the project.",
   },
   sections: {
