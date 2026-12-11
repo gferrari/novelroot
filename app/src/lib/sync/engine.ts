@@ -110,16 +110,21 @@ async function readManifest(
   return { manifest, missing: false };
 }
 
+/** Returns true when the manifest was corrected and must be republished. */
 async function refreshManifestWithRemoteSizes(
   options: SyncOptions,
   manifest: SyncManifest,
-): Promise<void> {
+): Promise<boolean> {
+  // One recursive listing beats a SIZE round trip per manifest entry.
+  const remoteIndex = await collectRemoteIndex(options.remote);
   const total = Object.keys(manifest.files).length;
   let missing = 0;
+  let corrected = false;
   for (const [path, entry] of Object.entries(manifest.files)) {
-    const stat = await options.remote.stat(path);
+    const stat = remoteIndex.get(path);
     if (!stat) {
       missing += 1;
+      corrected = true;
       delete manifest.files[path];
       continue;
     }
@@ -132,6 +137,7 @@ async function refreshManifestWithRemoteSizes(
       size: data.length,
       mtimeMs: stat.mtimeMs,
     };
+    corrected = true;
   }
   // If most of the indexed remote files suddenly "disappear", it is far more
   // likely a broken listing/stat than a real deletion. Abort instead of
@@ -143,6 +149,7 @@ async function refreshManifestWithRemoteSizes(
   }
   // A file created outside the manifest is invisible until the next bootstrap.
   // Normal mode only reconciles known paths; that is deliberate (no listing).
+  return corrected;
 }
 
 function updateBase(
@@ -209,9 +216,11 @@ export async function syncProject(options: SyncOptions): Promise<SyncResult> {
     });
   }
   report.manifestRev = manifest.rev;
-  if (options.verifyRemoteSizes !== false) {
+  let manifestDirty = false;
+  // A reconstructed manifest already comes from the real remote listing.
+  if (!loadedManifest.missing && options.verifyRemoteSizes !== false) {
     options.onProgress?.({ phase: "scan", message: "Revisando el estado remoto" });
-    await refreshManifestWithRemoteSizes(options, manifest);
+    manifestDirty = await refreshManifestWithRemoteSizes(options, manifest);
   }
 
   const remoteIndex = new Map(
@@ -370,7 +379,9 @@ export async function syncProject(options: SyncOptions): Promise<SyncResult> {
 
   if (options.dryRun !== true && report.ok) {
     const nameChanged = nextManifest.workspaceName !== options.workspaceName;
-    if (remoteMutated || report.operations.length > 0 || manifest.rev === 0 || nameChanged) {
+    // Downloads and local conflicts do not change the remote index: rewriting
+    // (and re-uploading) the manifest for them was a wasted round trip.
+    if (remoteMutated || manifestDirty || manifest.rev === 0 || nameChanged) {
       const previous = await manifestSha256(manifest);
       nextManifest.rev = manifest.rev + 1;
       nextManifest.previous = previous;
