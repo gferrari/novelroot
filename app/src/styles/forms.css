@@ -1437,8 +1437,8 @@
 */
 .movement-row {
   padding: 10px 12px 12px;
-  background: var(--bg-elevated);
-  border: 1px solid var(--border);
+  background: color-mix(in srgb, var(--mov) 4%, var(--bg-elevated));
+  border: 1px solid color-mix(in srgb, var(--mov) 18%, var(--border));
   border-radius: var(--radius-md);
 }
 
@@ -1478,7 +1478,7 @@
   align-items: center;
   padding-bottom: 8px;
   margin-bottom: 8px;
-  border-bottom: 1px solid color-mix(in srgb, var(--border) 65%, transparent);
+  border-bottom: 1px solid color-mix(in srgb, var(--mov) 30%, var(--border));
 }
 
 .movement-row__desc {
@@ -1547,7 +1547,7 @@
   font-family: var(--font-mono);
   font-size: calc(9.5px * var(--font-scale));
   font-weight: 650;
-  color: var(--text-muted);
+  color: var(--mov);
   text-transform: uppercase;
   letter-spacing: 0.14em;
 }
