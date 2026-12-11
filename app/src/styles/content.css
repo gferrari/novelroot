@@ -2144,6 +2144,15 @@
   color: var(--text-faint);
 }
 
+.script-reader__tts-stale {
+  display: flex;
+  flex-basis: 100%;
+  gap: 6px;
+  align-items: center;
+  font-size: calc(11.5px * var(--font-scale));
+  color: var(--warning);
+}
+
 .script-reader__tts-error {
   flex-basis: 100%;
   font-size: calc(11.5px * var(--font-scale));

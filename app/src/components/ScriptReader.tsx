@@ -20,6 +20,7 @@ import {
   Pencil,
   StickyNote,
   Trash2,
+  TriangleAlert,
   Volume2,
   X,
 } from "lucide-react";
@@ -47,6 +48,7 @@ import {
   ttsGenerateScene,
   ttsReadScene,
   ttsSceneIndex,
+  ttsSceneMatches,
   ttsSeconds,
   ttsSegmentsFromBlocks,
   ttsStatus,
@@ -199,6 +201,7 @@ export function ScriptReader({
   const [ttsAudio, setTtsAudio] = useState<TtsAudio | null>(null);
   const [ttsBusy, setTtsBusy] = useState(false);
   const [ttsError, setTtsError] = useState<string | null>(null);
+  const [ttsStale, setTtsStale] = useState(false);
 
   // Anterior/Siguiente swaps the scene without remounting: restart at the top
   // and drop any selection/sticky belonging to the previous scene.
@@ -388,6 +391,30 @@ export function ScriptReader({
       setTtsBusy(false);
     }
   };
+
+  // The script or a voice changed since this audio was generated: warn
+  // instead of playing something that no longer matches the text.
+  useEffect(() => {
+    if (!ttsAudio) {
+      setTtsStale(false);
+      return;
+    }
+    let cancelled = false;
+    void ttsSceneMatches(
+      workspace,
+      currentSceneId,
+      ttsSegmentsFromBlocks(blocks, characterIdByName),
+    )
+      .then((matches) => {
+        if (!cancelled) setTtsStale(!matches);
+      })
+      .catch(() => {
+        if (!cancelled) setTtsStale(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [blocks, characterIdByName, currentSceneId, ttsAudio, workspace]);
 
   const clamp = (value: number, min: number, max: number) =>
     Math.min(Math.max(value, min), Math.max(min, max));
@@ -777,6 +804,12 @@ export function ScriptReader({
             {ttsBusy ? <Loader2 size={13} className="spin" /> : <Volume2 size={13} />}
             {ttsBusy ? t.tts.generating : ttsAudio ? t.tts.regenerate : t.tts.generate}
           </button>
+          {ttsStale && (
+            <span className="script-reader__tts-stale">
+              <TriangleAlert size={12} />
+              {t.tts.staleNote}
+            </span>
+          )}
           {ttsError && <span className="script-reader__tts-error">{ttsError}</span>}
         </div>
       )}

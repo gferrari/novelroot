@@ -7,7 +7,8 @@ export const syncPlugin: PluginDefinition = {
   description:
     "Sube y baja el proyecto por FTP. La configuración vive en el workspace y la contraseña en el llavero del sistema.",
   version: "0.1.0",
-  defaultEnabled: true,
+  // Off by default: sync mainly serves the mobile app. Enable it in Settings.
+  defaultEnabled: false,
   widgets: [
     {
       id: "sync.topbar",

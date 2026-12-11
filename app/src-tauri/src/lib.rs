@@ -2434,6 +2434,7 @@ pub fn run() {
             tts::tts_generate_scene,
             tts::tts_scene_index,
             tts::tts_read_scene,
+            tts::tts_scene_matches,
             tts::tts_clear_audio
         ])
         .run(tauri::generate_context!())

@@ -124,6 +124,15 @@ export function ttsGenerateScene(
   });
 }
 
+/** True when the stored scene audio matches this text and these voices. */
+export function ttsSceneMatches(
+  workspace: string,
+  sceneId: string,
+  segments: readonly TtsSegment[],
+): Promise<boolean> {
+  return call<boolean>("tts_scene_matches", { workspace, sceneId, segments });
+}
+
 export function ttsSceneIndex(workspace: string): Promise<Record<string, TtsIndexEntry>> {
   return call<Record<string, TtsIndexEntry>>("tts_scene_index", { workspace });
 }

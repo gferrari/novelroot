@@ -270,6 +270,8 @@ export async function mockTts<T>(
       return MOCK_TTS_VOICES as T;
     case "tts_scene_index":
       return {} as T;
+    case "tts_scene_matches":
+      return true as T;
     case "tts_read_scene":
       return null as T;
     case "tts_clear_audio":

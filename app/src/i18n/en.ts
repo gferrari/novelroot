@@ -390,6 +390,7 @@ export const en: Dictionary = {
     generating: "Generating audio…",
     regenerate: "Regenerate",
     noAudio: "No audio yet.",
+    staleNote: "The script changed after this audio was generated. Regenerate it to hear the current version.",
     lines: (count: number) => `${count} ${count === 1 ? "line" : "lines"}`,
     batchProgress: (done: number, total: number) => `${done} of ${total} scenes`,
     batchDone: (count: number, failed: number) =>

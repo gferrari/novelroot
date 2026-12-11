@@ -508,6 +508,59 @@ fn voice_for(config: &TtsConfig, segment: &TtsSegment) -> String {
         .unwrap_or_else(|| config.default_voice.trim().to_string())
 }
 
+/// Resolves each speakable segment to (voice, text); fails naming the speakers
+/// that still have no voice.
+fn prepare_segments(
+    config: &TtsConfig,
+    segments: &[TtsSegment],
+) -> Result<Vec<(String, String)>, String> {
+    let mut prepared: Vec<(String, String)> = Vec::new();
+    let mut missing: Vec<String> = Vec::new();
+    for segment in segments {
+        let text = segment.text.trim();
+        if text.is_empty() {
+            continue;
+        }
+        let voice = voice_for(config, segment);
+        if voice.is_empty() {
+            let label = if segment.speaker_name.trim().is_empty() {
+                segment.speaker.trim().to_string()
+            } else {
+                segment.speaker_name.trim().to_string()
+            };
+            if !missing.contains(&label) {
+                missing.push(label);
+            }
+            continue;
+        }
+        prepared.push((voice, text.to_string()));
+    }
+    if !missing.is_empty() {
+        return Err(crate::app_error(
+            "ttsMissingVoices",
+            format!("Asigná una voz a: {}.", missing.join(", ")),
+        ));
+    }
+    if prepared.is_empty() {
+        return Err(crate::app_error("ttsEmptyScene", "La escena no tiene texto para leer."));
+    }
+    Ok(prepared)
+}
+
+/// Cache key: same text, voices, model and language mean the same audio.
+fn scene_hash(scene_id: &str, config: &TtsConfig, prepared: &[(String, String)]) -> String {
+    fnv1a64(&[
+        scene_id,
+        config.model_dir.trim(),
+        config.language.trim(),
+        &prepared
+            .iter()
+            .map(|(voice, text)| format!("{voice}\u{1f}{text}"))
+            .collect::<Vec<_>>()
+            .join("\u{1e}"),
+    ])
+}
+
 fn clear_index_audio_guard(relative: &str) -> Result<PathBuf, String> {
     let normalized = relative.replace('\\', "/");
     let prefix = format!("{META_DIR}/{TTS_DIR}/");
@@ -625,49 +678,8 @@ fn tts_generate_scene_blocking(
         return Err(crate::app_error("ttsNotConfigured", "Configurá el motor de voz, el modelo y el catálogo."));
     }
 
-    let mut prepared: Vec<(String, String)> = Vec::new(); // (voice, text)
-    let mut missing: Vec<String> = Vec::new();
-    for segment in &segments {
-        let text = segment.text.trim();
-        if text.is_empty() {
-            continue;
-        }
-        let voice = voice_for(&config, segment);
-        if voice.is_empty() {
-            let label = if segment.speaker_name.trim().is_empty() {
-                segment.speaker.trim().to_string()
-            } else {
-                segment.speaker_name.trim().to_string()
-            };
-            if !missing.contains(&label) {
-                missing.push(label);
-            }
-            continue;
-        }
-        prepared.push((voice, text.to_string()));
-    }
-    if !missing.is_empty() {
-        return Err(crate::app_error(
-            "ttsMissingVoices",
-            format!("Asigná una voz a: {}.", missing.join(", ")),
-        ));
-    }
-    if prepared.is_empty() {
-        return Err(crate::app_error("ttsEmptyScene", "La escena no tiene texto para leer."));
-    }
-
-    let hash = fnv1a64(
-        &[
-            &scene_id,
-            config.model_dir.trim(),
-            config.language.trim(),
-            &prepared
-                .iter()
-                .map(|(voice, text)| format!("{voice}\u{1f}{text}"))
-                .collect::<Vec<_>>()
-                .join("\u{1e}"),
-        ],
-    );
+    let prepared = prepare_segments(&config, &segments)?;
+    let hash = scene_hash(&scene_id, &config, &prepared);
     let mut index = read_index(workspace);
     if !force {
         if let Some(entry) = index.scenes.get(&scene_id) {
@@ -777,6 +789,26 @@ pub fn tts_read_scene(workspace: String, scene_id: String) -> Result<Option<TtsA
         data_base64: STANDARD.encode(&bytes),
         mime: if entry.format == "mp3" { "audio/mpeg" } else { "audio/wav" },
     }))
+}
+
+/// Whether the stored scene audio still matches this text and these voices,
+/// using the same cache key as generation (no synthesis).
+#[tauri::command]
+pub fn tts_scene_matches(
+    workspace: String,
+    scene_id: String,
+    segments: Vec<TtsSegment>,
+) -> Result<bool, String> {
+    let workspace = Path::new(&workspace);
+    let scene_id = safe_scene_id(&scene_id)?;
+    let config = effective_config(read_config(workspace)?);
+    let prepared = prepare_segments(&config, &segments)?;
+    let hash = scene_hash(scene_id, &config, &prepared);
+    Ok(read_index(workspace)
+        .scenes
+        .get(scene_id)
+        .map(|entry| entry.hash == hash)
+        .unwrap_or(false))
 }
 
 /// Removes generated speech files: one scene, or every scene of the project.
