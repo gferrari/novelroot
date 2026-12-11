@@ -222,7 +222,10 @@ export async function syncProject(options: SyncOptions): Promise<SyncResult> {
   const localHashes = new Map<string, string>();
   for (const [path, file] of localIndex) localHashes.set(path, file.sha256);
 
-  const plan = planActions(localHashes, remoteIndex, baseIndex).filter(
+  const tombstoneIndex = new Map(
+    Object.entries(manifest.tombstones).map(([path, entry]) => [path, entry.lastSha256]),
+  );
+  const plan = planActions(localHashes, remoteIndex, baseIndex, tombstoneIndex).filter(
     (item) => item.action !== "none",
   );
   const downloads = plan.filter((item) => item.action === "download");
@@ -404,6 +407,7 @@ export function planFromIndexes(
     local,
     new Map(Object.entries(manifest.files).map(([path, file]) => [path, file.sha256])),
     new Map(Object.entries(state.base).map(([path, file]) => [path, file.sha256])),
+    new Map(Object.entries(manifest.tombstones).map(([path, entry]) => [path, entry.lastSha256])),
   ).filter((item) => item.action !== "none");
 }
 

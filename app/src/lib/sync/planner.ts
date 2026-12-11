@@ -1,3 +1,4 @@
+import { SHARED_PREFIX } from "./paths.ts";
 import type { PlanItem, SyncAction } from "./types.ts";
 
 /**
@@ -11,21 +12,34 @@ export function decide(
   local: string | null,
   remote: string | null,
   base: string | null,
+  /** Tombstoned hash from the manifest: this file was deleted on purpose. */
+  tombstone: string | null = null,
 ): PlanItem {
   let action: SyncAction;
 
   if (local !== null && remote !== null && local === remote) {
     action = base === local ? "none" : "converged";
   } else if (local !== null && remote === null) {
-    // Never propagate a missing remote file as a local deletion. A missing
-    // upload can be a failed transfer, a rebuilt index or a partial remote
-    // restore; the safe response is always to restore the remote copy.
-    action = "upload";
+    if (tombstone !== null) {
+      // An explicit deletion exists. Remove only an untouched copy; an
+      // edited copy is preserved by uploading it again (deletion vs edit).
+      action = local === tombstone ? "deleteLocal" : "upload";
+    } else {
+      // No tombstone: the remote file may just be missing (failed transfer,
+      // rebuilt index). Restore it instead of deleting the local copy.
+      action = "upload";
+    }
   } else if (local === null && remote !== null) {
-    // Never propagate a missing local file as a remote deletion. On mobile a
-    // file can be missing after an interrupted download or a reinstall; the
-    // safe response is always to restore the local copy.
-    action = "download";
+    const shared = path.startsWith(SHARED_PREFIX);
+    if (shared && base !== null && remote === base) {
+      // A shared file deleted locally (a note) propagates to the server; its
+      // tombstone then removes it everywhere.
+      action = "deleteRemote";
+    } else {
+      // Unknown pair, desktop-owned file or a remote edit after the local
+      // delete: restore locally, never delete the remote on a hunch.
+      action = "download";
+    }
   } else if (local !== null && remote !== null && local !== remote) {
     if (base === null) action = "conflict";
     else if (local === base) action = "download";
@@ -42,11 +56,20 @@ export function planActions(
   local: ReadonlyMap<string, string>,
   remote: ReadonlyMap<string, string>,
   base: ReadonlyMap<string, string>,
+  tombstones: ReadonlyMap<string, string> = new Map(),
 ): PlanItem[] {
   const paths = new Set([...local.keys(), ...remote.keys(), ...base.keys()]);
   return [...paths]
     .sort((left, right) => left.localeCompare(right, "en"))
-    .map((path) => decide(path, local.get(path) ?? null, remote.get(path) ?? null, base.get(path) ?? null));
+    .map((path) =>
+      decide(
+        path,
+        local.get(path) ?? null,
+        remote.get(path) ?? null,
+        base.get(path) ?? null,
+        tombstones.get(path) ?? null,
+      ),
+    );
 }
 
 export type { PlanItem, SyncAction } from "./types.ts";

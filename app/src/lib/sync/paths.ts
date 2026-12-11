@@ -1,5 +1,8 @@
 /** Sync scope and path rules shared by the desktop plugin and the mobile app. */
 
+/** Files under this folder are edited on both devices, so deletes propagate. */
+export const SHARED_PREFIX = "notes/";
+
 export const SYNC_META_DIR = "_novelroot_sync";
 export const MANIFEST_PATH = `${SYNC_META_DIR}/manifest.json`;
 export const LOCAL_META_DIR = ".novelroot";
