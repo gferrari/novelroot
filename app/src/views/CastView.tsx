@@ -5,6 +5,7 @@ import {
   Trash2,
   TriangleAlert,
   Users,
+  Volume2,
 } from "lucide-react";
 import { useConfirm } from "../components/ConfirmProvider";
 import { CharacterAppearances } from "../components/CharacterAppearances";
@@ -40,7 +41,7 @@ type CastViewProps = {
   resetSignal: number;
 };
 
-type Panel = "sheet" | "voice";
+type Panel = "sheet" | "voice" | "tts";
 
 function characterStatusRank(value: unknown): number {
   const index = CHARACTER_STATUS_OPTIONS.findIndex(
@@ -148,16 +149,23 @@ export function CastView({
 
   const switchPanel = async (next: Panel) => {
     if (next === panel) return;
-    const outgoing = panel === "voice" ? voice : character;
-    const wasDirty = outgoing.dirty;
-    const result = await outgoing.flush();
-    if (wasDirty && result !== "saved") return;
+    if (panel !== "tts") {
+      const outgoing = panel === "voice" ? voice : character;
+      const wasDirty = outgoing.dirty;
+      const result = await outgoing.flush();
+      if (wasDirty && result !== "saved") return;
+    }
     setPanel(next);
   };
 
   useEffect(() => {
     if (!active) return;
     if (!selected) {
+      resetStatus();
+      return;
+    }
+    if (panel === "tts") {
+      // The voice picker edits workspace settings, not an entity file.
       resetStatus();
       return;
     }
@@ -246,6 +254,11 @@ export function CastView({
   };
 
   const closeDetail = useCallback(async () => {
+    if (panel === "tts") {
+      await refresh();
+      setSelectedId(null);
+      return;
+    }
     const outgoing = panel === "voice" ? voice : character;
     const wasDirty = outgoing.dirty;
     const result = await outgoing.flush();
@@ -356,6 +369,13 @@ export function CastView({
                   icon: TAB_ICONS.voice,
                   active: panel === "voice",
                   onSelect: () => void switchPanel("voice"),
+                },
+                {
+                  id: "tts",
+                  label: t.cast.ttsTab,
+                  icon: Volume2,
+                  active: panel === "tts",
+                  onSelect: () => void switchPanel("tts"),
                 },
               ]}
             />
@@ -494,13 +514,8 @@ export function CastView({
                     </>
                   )}
                 </div>
-                <TtsVoiceField
-                  workspace={workspace}
-                  characterId={selected.id}
-                  characterName={characterName}
-                />
               </section>
-            ) : (
+            ) : panel === "voice" ? (
               <section
                 className="entity-card"
                 key="voice"
@@ -567,6 +582,17 @@ export function CastView({
                       onChange={voice.setValue}
                     />
                   )}
+                </div>
+              </section>
+            ) : (
+              <section className="entity-card" key="tts">
+                <div className="entity-card__body">
+                  <TtsVoiceField
+                    workspace={workspace}
+                    characterId={selected.id}
+                    characterName={characterName}
+                    showHint
+                  />
                 </div>
               </section>
             )}

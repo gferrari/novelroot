@@ -1878,6 +1878,12 @@
   box-shadow: var(--shadow);
 }
 
+.voice-picker__list--floating {
+  position: fixed;
+  right: auto;
+  z-index: 9500;
+}
+
 .voice-picker__group {
   display: flex;
   flex-direction: column;

@@ -18,6 +18,8 @@ type TtsVoiceFieldProps = {
   workspace: string;
   characterId: string;
   characterName: string;
+  /** In its own tab, explain why there is nothing to pick instead of hiding. */
+  showHint?: boolean;
 };
 
 /**
@@ -29,6 +31,7 @@ export function TtsVoiceField({
   workspace,
   characterId,
   characterName,
+  showHint = false,
 }: TtsVoiceFieldProps) {
   const { t } = useI18n();
   const errorMessage = useBackendErrorFormatter();
@@ -61,9 +64,21 @@ export function TtsVoiceField({
     };
   }, [characterId, errorMessage, workspace]);
 
-  // Nothing is shown when the engine is missing or failing: this field is
-  // about spoken audio, and the sheet already has a writing-voice section.
-  if (loading || !status?.configured) return null;
+  // Outside its own tab, nothing is shown when the engine is missing or
+  // failing: the sheet already has a writing-voice section.
+  if (loading) return null;
+  if (!status?.configured) {
+    if (!showHint) return null;
+    return (
+      <section className="tts-voice">
+        <span className="tts-voice__title">
+          <Volume2 size={14} />
+          {t.tts.castTitle}
+        </span>
+        <p className="tts-voice__hint">{t.tts.notConfigured}</p>
+      </section>
+    );
+  }
 
   const selected = config.characterVoices[characterId] ?? "";
 

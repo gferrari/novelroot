@@ -554,6 +554,7 @@ export const zhCN: Dictionary = {
     panelLabel: "角色详情",
     sheetTab: "卡片",
     voiceTab: "文风",
+    ttsTab: "TTS 语音",
     voiceTitle: "文风卡",
     voiceEmptyTitle: "此角色还没有文风",
     voiceEmptyBody: "创建文风卡，描述他们说话的方式。",
