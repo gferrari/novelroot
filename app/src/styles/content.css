@@ -2149,8 +2149,10 @@
   flex-basis: 100%;
   gap: 6px;
   align-items: center;
+  justify-content: center;
   font-size: calc(11.5px * var(--font-scale));
   color: var(--warning);
+  text-align: center;
 }
 
 .script-reader__tts-error {
