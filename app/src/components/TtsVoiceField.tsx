@@ -66,18 +66,9 @@ export function TtsVoiceField({
     };
   }, [characterId, errorMessage, workspace]);
 
-  if (loading) return null;
-  if (!status?.configured) {
-    return (
-      <section className="tts-voice">
-        <span className="tts-voice__title">
-          <Volume2 size={14} />
-          {t.tts.castTitle}
-        </span>
-        <p className="tts-voice__hint">{t.tts.notConfigured}</p>
-      </section>
-    );
-  }
+  // Nothing is shown when the engine is missing or failing: this field is
+  // about spoken audio, and the sheet already has a writing-voice section.
+  if (loading || !status?.configured) return null;
 
   const groups = groupTtsVoices(voices, config.language);
   const selected = config.characterVoices[characterId] ?? "";

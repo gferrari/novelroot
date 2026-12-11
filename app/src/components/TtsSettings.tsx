@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
-import { Loader2, Save, Volume2 } from "lucide-react";
+import { FolderOpen, Loader2, Save, Volume2 } from "lucide-react";
 import { useBackendErrorFormatter } from "../hooks/useBackendError";
 import { useI18n } from "../i18n/useI18n";
+import { isDesktop, pickFile, pickWorkspaceFolder } from "../lib/tauri";
 import {
   emptyTtsConfig,
   groupTtsVoices,
@@ -57,6 +58,18 @@ export function TtsSettings({ workspace }: TtsSettingsProps) {
     setConfig((current) => ({ ...current, ...patch }));
   };
 
+  const desktop = isDesktop();
+
+  const browseFile = async (key: "pttsPath" | "ffmpegPath", title: string) => {
+    const selected = await pickFile(title, ["exe"]);
+    if (selected) update({ [key]: selected } as Partial<TtsConfig>);
+  };
+
+  const browseFolder = async (key: "modelDir" | "voicesDir", title: string) => {
+    const selected = await pickWorkspaceFolder(title);
+    if (selected) update({ [key]: selected } as Partial<TtsConfig>);
+  };
+
   const save = async () => {
     if (busy) return;
     setBusy(true);
@@ -100,39 +113,69 @@ export function TtsSettings({ workspace }: TtsSettingsProps) {
       </div>
 
       <div className="tts-settings__grid">
-        <label className="sync-field sync-field--wide">
+        <div className="sync-field sync-field--wide">
           <span>{t.tts.runtime}</span>
-          <input
-            className="input"
-            value={config.pttsPath}
-            placeholder="C:\\...\\ptts.exe"
-            autoCapitalize="none"
-            autoCorrect="off"
-            onChange={(event) => update({ pttsPath: event.target.value })}
-          />
-        </label>
-        <label className="sync-field sync-field--wide">
+          <div className="tts-path">
+            <input
+              className="input"
+              value={config.pttsPath}
+              autoCapitalize="none"
+              autoCorrect="off"
+              onChange={(event) => update({ pttsPath: event.target.value })}
+            />
+            <button
+              type="button"
+              className="btn"
+              disabled={!desktop}
+              onClick={() => void browseFile("pttsPath", t.tts.runtime)}
+            >
+              <FolderOpen size={13} />
+              {t.tts.browse}
+            </button>
+          </div>
+        </div>
+        <div className="sync-field sync-field--wide">
           <span>{t.tts.model}</span>
-          <input
-            className="input"
-            value={config.modelDir}
-            placeholder="D:\\Models\\tts\\phonon-40m-es"
-            autoCapitalize="none"
-            autoCorrect="off"
-            onChange={(event) => update({ modelDir: event.target.value })}
-          />
-        </label>
-        <label className="sync-field sync-field--wide">
+          <div className="tts-path">
+            <input
+              className="input"
+              value={config.modelDir}
+              autoCapitalize="none"
+              autoCorrect="off"
+              onChange={(event) => update({ modelDir: event.target.value })}
+            />
+            <button
+              type="button"
+              className="btn"
+              disabled={!desktop}
+              onClick={() => void browseFolder("modelDir", t.tts.model)}
+            >
+              <FolderOpen size={13} />
+              {t.tts.chooseFolder}
+            </button>
+          </div>
+        </div>
+        <div className="sync-field sync-field--wide">
           <span>{t.tts.voices}</span>
-          <input
-            className="input"
-            value={config.voicesDir}
-            placeholder="D:\\Models\\tts\\phonon-voices"
-            autoCapitalize="none"
-            autoCorrect="off"
-            onChange={(event) => update({ voicesDir: event.target.value })}
-          />
-        </label>
+          <div className="tts-path">
+            <input
+              className="input"
+              value={config.voicesDir}
+              autoCapitalize="none"
+              autoCorrect="off"
+              onChange={(event) => update({ voicesDir: event.target.value })}
+            />
+            <button
+              type="button"
+              className="btn"
+              disabled={!desktop}
+              onClick={() => void browseFolder("voicesDir", t.tts.voices)}
+            >
+              <FolderOpen size={13} />
+              {t.tts.chooseFolder}
+            </button>
+          </div>
+        </div>
         <label className="sync-field">
           <span>{t.tts.language}</span>
           <select
@@ -158,17 +201,27 @@ export function TtsSettings({ workspace }: TtsSettingsProps) {
             onChange={(event) => update({ threads: Number(event.target.value) || 8 })}
           />
         </label>
-        <label className="sync-field sync-field--wide">
+        <div className="sync-field sync-field--wide">
           <span>{t.tts.ffmpeg}</span>
-          <input
-            className="input"
-            value={config.ffmpegPath}
-            placeholder="C:\\...\\ffmpeg.exe"
-            autoCapitalize="none"
-            autoCorrect="off"
-            onChange={(event) => update({ ffmpegPath: event.target.value })}
-          />
-        </label>
+          <div className="tts-path">
+            <input
+              className="input"
+              value={config.ffmpegPath}
+              autoCapitalize="none"
+              autoCorrect="off"
+              onChange={(event) => update({ ffmpegPath: event.target.value })}
+            />
+            <button
+              type="button"
+              className="btn"
+              disabled={!desktop}
+              onClick={() => void browseFile("ffmpegPath", t.tts.ffmpeg)}
+            >
+              <FolderOpen size={13} />
+              {t.tts.browse}
+            </button>
+          </div>
+        </div>
         <label className="sync-field">
           <span>{t.tts.defaultVoice}</span>
           <select

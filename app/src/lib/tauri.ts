@@ -51,6 +51,22 @@ export async function pickWorkspaceFolder(title: string): Promise<string | null>
   return typeof selected === "string" ? selected : null;
 }
 
+/** Opens the native file picker (optionally filtered). Null when cancelled. */
+export async function pickFile(
+  title: string,
+  extensions?: readonly string[],
+): Promise<string | null> {
+  if (!isDesktop()) return null;
+  const selected = await open({
+    multiple: false,
+    title,
+    ...(extensions && extensions.length > 0
+      ? { filters: [{ name: title, extensions: [...extensions] }] }
+      : {}),
+  });
+  return typeof selected === "string" ? selected : null;
+}
+
 export async function saveText(
   path: string,
   content: string,

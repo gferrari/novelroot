@@ -1848,6 +1848,22 @@
   gap: 12px;
 }
 
+.tts-path {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.tts-path .input {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.tts-path .btn {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+
 .tts-settings__actions {
   display: flex;
   flex-wrap: wrap;
