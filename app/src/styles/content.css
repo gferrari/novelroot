@@ -1593,22 +1593,17 @@
   color: inherit;
   text-align: left;
   cursor: pointer;
-  background: linear-gradient(
-    transparent 52%,
-    color-mix(in srgb, var(--warning) 52%, transparent) 52%
-  );
+  /* A full marker stroke behind the letters, not a half-height underline. */
+  background: color-mix(in srgb, var(--warning) 38%, transparent);
   border: 0;
-  border-radius: 3px;
+  border-radius: 4px;
   box-decoration-break: clone;
   -webkit-box-decoration-break: clone;
-  transition: background-color var(--dur) var(--ease);
+  transition: background var(--dur) var(--ease);
 }
 
 .script-note-mark:hover {
-  background: linear-gradient(
-    transparent 30%,
-    color-mix(in srgb, var(--warning) 68%, transparent) 30%
-  );
+  background: color-mix(in srgb, var(--warning) 58%, transparent);
 }
 
 .script-note-add {
