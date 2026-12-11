@@ -15,6 +15,7 @@ import {
   Pause,
   Play,
   Sparkles,
+  Loader2,
   StickyNote,
   Volume2,
   X,
@@ -36,6 +37,17 @@ import {
 } from "../lib/scriptAnchors";
 import { scriptNeighbors, scriptReadingOrder, type ScriptReadingItem } from "../lib/scriptList";
 import { listDir, readMediaAsset } from "../lib/tauri";
+import {
+  ttsAudioUrl,
+  ttsGenerateScene,
+  ttsReadScene,
+  ttsSceneIndex,
+  ttsSeconds,
+  ttsSegmentsFromBlocks,
+  ttsStatus,
+  type TtsAudio,
+  type TtsIndexEntry,
+} from "../lib/tts";
 import { normalizeSpeakerName, speakerColor } from "../lib/speakerLabels";
 import { slugify, uniqueId } from "../lib/schema/document";
 import { createEntityFile, listEntities, type EntitySummary } from "../lib/schema/entity";
@@ -136,7 +148,11 @@ export function ScriptReader({
 }: ScriptReaderProps) {
   const { t, locale } = useI18n();
   const errorMessage = useBackendErrorFormatter();
-  const { scene: sceneSchema, note: noteSchema } = useWorkspaceSchemas();
+  const {
+    scene: sceneSchema,
+    note: noteSchema,
+    character: characterSchema,
+  } = useWorkspaceSchemas();
   const mediaLibrary = useMediaLibrary(workspace);
   const [targetLabels, setTargetLabels] = useState<
     Readonly<Record<string, { title: string; chapter: string; summary: string }>>
@@ -160,6 +176,12 @@ export function ScriptReader({
     x: number;
     y: number;
   } | null>(null);
+  const [characterIdByName, setCharacterIdByName] = useState<Record<string, string>>({});
+  const [ttsReady, setTtsReady] = useState(false);
+  const [ttsEntry, setTtsEntry] = useState<TtsIndexEntry | null>(null);
+  const [ttsAudio, setTtsAudio] = useState<TtsAudio | null>(null);
+  const [ttsBusy, setTtsBusy] = useState(false);
+  const [ttsError, setTtsError] = useState<string | null>(null);
 
   // Anterior/Siguiente swaps the scene without remounting: restart at the top
   // and drop any selection/sticky belonging to the previous scene.
@@ -187,9 +209,15 @@ export function ScriptReader({
     void Promise.all([
       listEntities(`${workspace}/structure`, sceneSchema),
       listDir(`${workspace}/script`).catch(() => []),
+      listEntities(`${workspace}/cast`, characterSchema).catch(() => []),
     ])
-      .then(([scenes, entries]) => {
+      .then(([scenes, entries, characters]) => {
         if (cancelled) return;
+        setCharacterIdByName(
+          Object.fromEntries(
+            characters.map((entry) => [normalizeSpeakerName(entry.title), entry.id]),
+          ),
+        );
         setTargetLabels(Object.fromEntries(scenes.map((entry) => [entry.id, {
           title: entry.title,
           chapter: String(entry.values.chapter ?? ""),
@@ -214,11 +242,12 @@ export function ScriptReader({
         if (cancelled) return;
         setTargetLabels({});
         setReadingOrder([]);
+        setCharacterIdByName({});
       });
     return () => {
       cancelled = true;
     };
-  }, [locale, sceneSchema, workspace]);
+  }, [characterSchema, locale, sceneSchema, workspace]);
 
   const currentSceneId =
     scenePath.split(/[\\/]/).pop()?.replace(/\.md$/i, "") ?? "";
@@ -288,6 +317,58 @@ export function ScriptReader({
     () => findAnchorMatches(anchorItems, readingNotes),
     [anchorItems, readingNotes],
   );
+
+  // Scene audio: the file per scene is cached by the backend; this only loads
+  // what already exists so the player shows up without generating anything.
+  useEffect(() => {
+    let cancelled = false;
+    setTtsAudio(null);
+    setTtsEntry(null);
+    setTtsError(null);
+    void ttsStatus(workspace)
+      .then(async (status) => {
+        if (cancelled) return;
+        setTtsReady(status.configured);
+        if (!status.configured) return;
+        const [index, audio] = await Promise.all([
+          ttsSceneIndex(workspace),
+          ttsReadScene(workspace, currentSceneId),
+        ]);
+        if (cancelled) return;
+        setTtsEntry(index[currentSceneId] ?? null);
+        setTtsAudio(audio);
+      })
+      .catch(() => {
+        if (!cancelled) setTtsReady(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [currentSceneId, workspace]);
+
+  const generateTts = async (force: boolean) => {
+    if (ttsBusy || !currentSceneId) return;
+    setTtsBusy(true);
+    setTtsError(null);
+    try {
+      const segments = ttsSegmentsFromBlocks(blocks, characterIdByName);
+      const result = await ttsGenerateScene(workspace, currentSceneId, segments, force);
+      const audio = await ttsReadScene(workspace, currentSceneId);
+      setTtsEntry({
+        hash: "",
+        file: result.file,
+        format: result.format,
+        durationMs: result.durationMs,
+        lines: result.lines,
+        generatedAt: "",
+      });
+      setTtsAudio(audio);
+    } catch (reason) {
+      setTtsError(errorMessage(reason));
+    } finally {
+      setTtsBusy(false);
+    }
+  };
 
   const clamp = (value: number, min: number, max: number) =>
     Math.min(Math.max(value, min), Math.max(min, max));
@@ -599,6 +680,38 @@ export function ScriptReader({
 
   return (
     <div className="script-reader" ref={readerRef}>
+      {ttsReady && (
+        <div className="script-reader__tts">
+          <span className="script-reader__tts-label">
+            <Volume2 size={13} />
+            {t.tts.sceneAudio}
+          </span>
+          {ttsAudio ? (
+            <audio
+              className="script-reader__tts-audio"
+              controls
+              src={ttsAudioUrl(ttsAudio)}
+            />
+          ) : (
+            <span className="script-reader__tts-empty">{t.tts.noAudio}</span>
+          )}
+          {ttsEntry && (
+            <small>
+              {ttsSeconds(ttsEntry.durationMs)} · {t.tts.lines(ttsEntry.lines)}
+            </small>
+          )}
+          <button
+            type="button"
+            className="btn"
+            onClick={() => void generateTts(Boolean(ttsAudio))}
+            disabled={ttsBusy}
+          >
+            {ttsBusy ? <Loader2 size={13} className="spin" /> : <Volume2 size={13} />}
+            {ttsBusy ? t.tts.generating : ttsAudio ? t.tts.regenerate : t.tts.generate}
+          </button>
+          {ttsError && <span className="script-reader__tts-error">{ttsError}</span>}
+        </div>
+      )}
       <header className="script-reader__head">
         <h1>{sceneTitle}</h1>
         {readingSubtitle && <p>{readingSubtitle}</p>}

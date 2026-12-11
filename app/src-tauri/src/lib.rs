@@ -12,6 +12,7 @@ use std::process::{Command, Stdio};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 mod sync_ftp;
+mod tts;
 
 #[derive(Serialize)]
 struct ErrorDetails {
@@ -2413,7 +2414,15 @@ pub fn run() {
             sync_ftp::sync_ftp_remove,
             sync_ftp::sync_ftp_rename,
             sync_ftp::sync_ftp_mkdir,
-            sync_ftp::sync_ftp_list
+            sync_ftp::sync_ftp_list,
+            tts::tts_config_load,
+            tts::tts_config_save,
+            tts::tts_status,
+            tts::tts_voices,
+            tts::tts_preview,
+            tts::tts_generate_scene,
+            tts::tts_scene_index,
+            tts::tts_read_scene
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

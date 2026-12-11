@@ -14,6 +14,7 @@ import {
 import type { LucideIcon } from "lucide-react";
 import { useConfirm } from "../components/ConfirmProvider";
 import { SegmentedTabs } from "../components/SegmentedTabs";
+import { TtsSettings } from "../components/TtsSettings";
 import { TAB_ICONS } from "../components/tabIcons";
 import { LanguageSelector } from "../components/LanguageSelector";
 import { useI18n } from "../i18n/useI18n";
@@ -57,7 +58,7 @@ import { usePlugins } from "../plugins/PluginProvider";
 import { localizePlugin } from "../plugins/localizePlugin";
 import type { PluginSettingField } from "../plugins/types";
 
-export type SettingsSection = "appearance" | "reading" | "mcp" | "fields" | "plugins";
+export type SettingsSection = "appearance" | "reading" | "tts" | "mcp" | "fields" | "plugins";
 
 type SettingsViewProps = {
   workspace: string;
@@ -420,6 +421,7 @@ export function SettingsView({
             [
               ["appearance", t.settings.nav.appearance],
               ["reading", t.settings.nav.reading],
+              ["tts", t.settings.nav.tts],
               ["mcp", t.settings.nav.mcp],
               ["fields", t.settings.nav.fields],
               ["plugins", t.settings.nav.plugins],
@@ -555,6 +557,8 @@ export function SettingsView({
               </section>
             </>
           )}
+
+          {section === "tts" && <TtsSettings workspace={workspace} />}
 
           {section === "mcp" && (
               <section className="settings-mcp">

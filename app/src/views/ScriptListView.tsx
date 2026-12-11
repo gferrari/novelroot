@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useState } from "react";
-import { ChevronDown, ChevronRight, FileDown, FileText, GitBranch } from "lucide-react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { ChevronDown, ChevronRight, FileDown, FileText, GitBranch, Loader2, Volume2 } from "lucide-react";
 import { EmptyState } from "../components/EmptyState";
 import { useI18n } from "../i18n/useI18n";
 import { useBackendErrorFormatter } from "../hooks/useBackendError";
@@ -11,11 +11,15 @@ import {
 } from "../lib/chapterOpenState";
 import { documentTitle } from "../lib/frontmatter";
 import { parseScript } from "../lib/scriptBlocks";
+import { parseScriptForReading } from "../lib/scriptReader";
 import { buildScriptList, countScriptWords, type ScriptListData } from "../lib/scriptList";
 import { scriptChoicesFromBlocks } from "../lib/scriptMap";
+import { normalizeSpeakerName } from "../lib/speakerLabels";
 import { listEntities } from "../lib/schema/entity";
 import { SCENE_SCHEMA } from "../lib/schema/schemas";
+import { useWorkspaceSchemas } from "../lib/schema/WorkspaceSchemaProvider";
 import { listDir, readText } from "../lib/tauri";
+import { ttsGenerateScene, ttsSegmentsFromBlocks, ttsStatus } from "../lib/tts";
 import { useStatus } from "../state/status";
 
 type ScriptListViewProps = {
@@ -39,6 +43,7 @@ export function ScriptListView({
 }: ScriptListViewProps) {
   const { t, locale } = useI18n();
   const errorMessage = useBackendErrorFormatter();
+  const { character: characterSchema } = useWorkspaceSchemas();
   const { resetStatus } = useStatus();
   const [data, setData] = useState<ScriptListData | null>(null);
   const [loading, setLoading] = useState(true);
@@ -47,6 +52,69 @@ export function ScriptListView({
   const [collapsedChapters, setCollapsedChapters] = useState<Set<string>>(() =>
     readCollapsedChapters(localStorage, chapterOpenStorageKey(workspace, "script")),
   );
+  const [ttsReady, setTtsReady] = useState(false);
+  const [ttsProgress, setTtsProgress] = useState<{
+    done: number;
+    total: number;
+    current: string;
+  } | null>(null);
+  const [ttsDone, setTtsDone] = useState<string | null>(null);
+  const [ttsFailures, setTtsFailures] = useState<string[]>([]);
+  const ttsCancelRef = useRef(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    void ttsStatus(workspace)
+      .then((status) => {
+        if (!cancelled) setTtsReady(status.configured);
+      })
+      .catch(() => {
+        if (!cancelled) setTtsReady(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [workspace]);
+
+  const generateAllTts = async () => {
+    if (!data || ttsProgress) return;
+    const rows = data.chapters.flatMap((chapter) => chapter.rows);
+    if (rows.length === 0) return;
+    ttsCancelRef.current = false;
+    setTtsDone(null);
+    setTtsFailures([]);
+    setTtsProgress({ done: 0, total: rows.length, current: "" });
+    let characterIdByName: Record<string, string> = {};
+    try {
+      const characters = await listEntities(`${workspace}/cast`, characterSchema);
+      characterIdByName = Object.fromEntries(
+        characters.map((entry) => [normalizeSpeakerName(entry.title), entry.id]),
+      );
+    } catch {
+      // Without cast the notes still read: unknown speakers use the default voice.
+    }
+    const failures: string[] = [];
+    let done = 0;
+    for (const row of rows) {
+      if (ttsCancelRef.current) break;
+      setTtsProgress({ done, total: rows.length, current: row.title });
+      try {
+        const doc = await readText(row.path);
+        const segments = ttsSegmentsFromBlocks(
+          parseScriptForReading(doc.content),
+          characterIdByName,
+        );
+        await ttsGenerateScene(workspace, row.id, segments, false);
+      } catch (reason) {
+        failures.push(`${row.title}: ${errorMessage(reason)}`);
+      }
+      done += 1;
+      setTtsProgress({ done, total: rows.length, current: row.title });
+    }
+    setTtsFailures(failures);
+    setTtsDone(t.tts.batchDone(done, failures.length));
+    setTtsProgress(null);
+  };
 
   useEffect(() => {
     setCollapsedChapters(readCollapsedChapters(localStorage, storageKey));
@@ -151,6 +219,18 @@ export function ScriptListView({
                 <GitBranch />
                 {t.scriptList.map}
               </button>
+              {ttsReady && (
+                <button
+                  type="button"
+                  className="btn"
+                  onClick={() => void generateAllTts()}
+                  title={t.tts.generate}
+                  disabled={Boolean(ttsProgress) || Boolean(data && data.drafts === 0)}
+                >
+                  {ttsProgress ? <Loader2 className="spin" /> : <Volume2 />}
+                  {ttsProgress ? t.tts.generating : t.tts.generate}
+                </button>
+              )}
               <button
                 type="button"
                 className="btn"
@@ -165,6 +245,39 @@ export function ScriptListView({
           </div>
 
           <p className="script-list__hint">{t.scriptList.hint}</p>
+
+          {ttsProgress && (
+            <div className="tts-batch" role="status">
+              <div className="tts-batch__bar">
+                <div
+                  style={{
+                    width: `${ttsProgress.total ? Math.round((ttsProgress.done / ttsProgress.total) * 100) : 0}%`,
+                  }}
+                />
+              </div>
+              <span className="tts-batch__label">
+                {t.tts.batchProgress(ttsProgress.done, ttsProgress.total)}
+                {ttsProgress.current ? ` · ${ttsProgress.current}` : ""}
+              </span>
+              <button
+                type="button"
+                className="btn btn--ghost"
+                onClick={() => {
+                  ttsCancelRef.current = true;
+                }}
+              >
+                {t.common.cancel}
+              </button>
+            </div>
+          )}
+          {ttsDone && !ttsProgress && <p className="tts-batch__done">{ttsDone}</p>}
+          {ttsFailures.length > 0 && !ttsProgress && (
+            <div className="tts-batch__errors" role="alert">
+              {ttsFailures.map((failure, index) => (
+                <span key={index}>{failure}</span>
+              ))}
+            </div>
+          )}
 
           {loading && <div className="editor__loading">{t.list.loading}</div>}
 

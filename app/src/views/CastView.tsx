@@ -10,6 +10,7 @@ import { useConfirm } from "../components/ConfirmProvider";
 import { CharacterAppearances } from "../components/CharacterAppearances";
 import { EmptyState } from "../components/EmptyState";
 import { SegmentedTabs } from "../components/SegmentedTabs";
+import { TtsVoiceField } from "../components/TtsVoiceField";
 import { TAB_ICONS } from "../components/tabIcons";
 import { ImageDropzone, PortraitThumb } from "../components/ImageDropzone";
 import { EntityReadView } from "../components/forms/EntityReadView";
@@ -493,6 +494,11 @@ export function CastView({
                     </>
                   )}
                 </div>
+                <TtsVoiceField
+                  workspace={workspace}
+                  characterId={selected.id}
+                  characterName={characterName}
+                />
               </section>
             ) : (
               <section
