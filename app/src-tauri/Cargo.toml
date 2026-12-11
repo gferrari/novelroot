@@ -17,6 +17,7 @@ tauri-build = { version = "2", features = [] }
 [dependencies]
 tauri = { version = "2", features = [] }
 tauri-plugin-dialog = "2"
+tauri-plugin-single-instance = "2"
 suppaftp = { version = "6.0", features = ["native-tls", "deprecated"] }
 keyring = "3.6"
 chrono = "0.4"
