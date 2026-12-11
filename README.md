@@ -34,6 +34,8 @@ Existing NovelMark workspaces remain supported: `novelmark.json`, `.novelmark/`,
   stored like any other note in `notes/` with its script, line and exact excerpt, renders as a
   highlight in reading mode, and opens as a closable sticky note. An MCP agent can read it, apply
   the requested edit to that passage and mark it done.
+- **Voice reading:** read a script aloud with a local text-to-speech engine, one voice per
+  character, one audio file per scene, generated on demand or for the whole script.
 - **Portable by design:** projects, Media and backups travel with your workspace folder.
 - **Optional MCP:** an agent can work on the same workspace without a proprietary database.
 
