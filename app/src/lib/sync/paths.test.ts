@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { BASE_FOLDER_MISSING_MESSAGE, resolveFtpRoot } from "./paths";
+import {
+  BASE_FOLDER_MISSING_MESSAGE,
+  isAudioPath,
+  isSharedPath,
+  isSyncablePath,
+  resolveFtpRoot,
+} from "./paths";
 
 describe("resolveFtpRoot", () => {
   it("treats an empty root as the FTP login home", () => {
@@ -43,6 +49,18 @@ describe("resolveFtpRoot", () => {
       kind: "absolute",
       path: "/_novelroot",
     });
+  });
+
+  it("syncs compressed voice audio and treats it as binary", () => {
+    expect(isSyncablePath("audio/tts/e1_1.ogg")).toBe(true);
+    expect(isSyncablePath("audio/tts/e1_1.opus")).toBe(true);
+    expect(isSyncablePath("audio/tts/e1_1.wav")).toBe(false);
+    expect(isSyncablePath("audio/e1_1.md")).toBe(false);
+    expect(isAudioPath("audio/tts/e1_1.ogg")).toBe(true);
+    expect(isAudioPath("script/e1_1.md")).toBe(false);
+    expect(isSharedPath("audio/tts/e1_1.ogg")).toBe(true);
+    expect(isSharedPath("notes/idea.md")).toBe(true);
+    expect(isSharedPath("structure/e1_1.md")).toBe(false);
   });
 
   it("keeps the clear missing-base message", () => {

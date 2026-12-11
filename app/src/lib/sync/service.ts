@@ -4,6 +4,7 @@ import { parseManifest } from "./manifest";
 import { syncProject, type SyncProgress } from "./engine";
 import type { SyncManifest, SyncReport, SyncState } from "./types";
 import { desktopLocalStore, readWorkspaceText, writeWorkspaceText } from "./desktopStore";
+import { ttsExportAudio } from "../tts";
 import { loadWorkspaceName } from "../workspaceInfo";
 import { projectNameFromPath } from "../projects";
 import {
@@ -80,6 +81,16 @@ export async function runDesktopSync(
   if (!config.remote.host.trim()) throw new Error("Configurá el servidor FTP.");
   if (!config.remote.root.trim()) throw new Error("Configurá la carpeta remota.");
   if (!config.remote.secretRef.trim()) throw new Error("Falta la referencia de contraseña.");
+
+  // Voice audio is generated as WAV; compress it to OGG before transferring
+  // so the phone can download and play it. Skipped silently without a converter.
+  if (!dryRun && config.converterPath?.trim()) {
+    onProgress?.({ phase: "scan", message: "Comprimiendo el audio de voz" });
+    const exported = await ttsExportAudio(workspace, config.converterPath.trim());
+    if (exported.errors.length > 0 && exported.exported === 0) {
+      throw new Error(`Audio de voz: ${exported.errors[0]}`);
+    }
+  }
 
   await ftpOpen(config.remote);
   try {

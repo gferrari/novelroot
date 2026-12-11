@@ -791,6 +791,115 @@ pub fn tts_read_scene(workspace: String, scene_id: String) -> Result<Option<TtsA
     }))
 }
 
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TtsExportResult {
+    pub exported: usize,
+    pub skipped: usize,
+    pub removed: usize,
+    pub errors: Vec<String>,
+}
+
+/// Compresses generated scene audio into `audio/tts/<scene>.ogg` with the
+/// configured converter, so the phone can download and play it. Removes OGG
+/// files whose scene audio no longer exists. Nothing is deleted on failure.
+#[tauri::command]
+pub fn tts_export_audio(
+    workspace: String,
+    converter_path: String,
+) -> Result<TtsExportResult, String> {
+    let workspace = Path::new(&workspace);
+    let converter = Path::new(converter_path.trim());
+    if !converter.is_file() {
+        return Err(crate::app_error(
+            "ttsConverterMissing",
+            "Configurá el conversor de audio en Sincronización.",
+        ));
+    }
+    let index = read_index(workspace);
+    let output_dir = workspace.join("audio").join("tts");
+    fs::create_dir_all(&output_dir)
+        .map_err(|error| crate::path_error("createFailed", "No se pudo crear", &output_dir, error))?;
+    let mut result = TtsExportResult {
+        exported: 0,
+        skipped: 0,
+        removed: 0,
+        errors: Vec::new(),
+    };
+    let mut keep = std::collections::BTreeSet::new();
+    for (scene_id, entry) in &index.scenes {
+        let source = workspace.join(&entry.file);
+        if !source.is_file() {
+            continue;
+        }
+        let target = output_dir.join(format!("{scene_id}.ogg"));
+        keep.insert(target.clone());
+        if target.is_file() {
+            let source_time = fs::metadata(&source).and_then(|meta| meta.modified()).ok();
+            let target_time = fs::metadata(&target).and_then(|meta| meta.modified()).ok();
+            if let (Some(source_time), Some(target_time)) = (source_time, target_time) {
+                if target_time >= source_time {
+                    result.skipped += 1;
+                    continue;
+                }
+            }
+        }
+        let temporary = output_dir.join(format!(".{scene_id}.ogg.tmp-{}", std::process::id()));
+        let mut command = Command::new(converter);
+        command
+            .arg("-y")
+            .arg("-hide_banner")
+            .arg("-loglevel")
+            .arg("error")
+            .arg("-i")
+            .arg(&source)
+            .arg("-c:a")
+            .arg("libvorbis")
+            .arg("-q:a")
+            .arg("4")
+            .arg(&temporary);
+        #[cfg(windows)]
+        {
+            use std::os::windows::process::CommandExt;
+            command.creation_flags(0x0800_0000);
+        }
+        match command.output() {
+            Ok(output) if output.status.success() && temporary.is_file() => {
+                fs::rename(&temporary, &target).map_err(|error| {
+                    let _ = fs::remove_file(&temporary);
+                    crate::path_error("writeFailed", "No se pudo guardar", &target, error)
+                })?;
+                result.exported += 1;
+            }
+            Ok(output) => {
+                let _ = fs::remove_file(&temporary);
+                let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
+                result.errors.push(format!(
+                    "{scene_id}: {}",
+                    if stderr.is_empty() { output.status.to_string() } else { stderr }
+                ));
+            }
+            Err(error) => {
+                let _ = fs::remove_file(&temporary);
+                result.errors.push(format!("{scene_id}: {error}"));
+            }
+        }
+    }
+    if let Ok(entries) = fs::read_dir(&output_dir) {
+        for entry in entries.flatten() {
+            let path = entry.path();
+            let is_ogg = path
+                .extension()
+                .and_then(|extension| extension.to_str())
+                .is_some_and(|extension| extension.eq_ignore_ascii_case("ogg"));
+            if is_ogg && !keep.contains(&path) && fs::remove_file(&path).is_ok() {
+                result.removed += 1;
+            }
+        }
+    }
+    Ok(result)
+}
+
 /// Whether the stored scene audio still matches this text and these voices,
 /// using the same cache key as generation (no synthesis).
 #[tauri::command]

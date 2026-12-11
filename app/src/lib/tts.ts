@@ -124,6 +124,21 @@ export function ttsGenerateScene(
   });
 }
 
+export type TtsExportResult = {
+  exported: number;
+  skipped: number;
+  removed: number;
+  errors: string[];
+};
+
+/** Compresses scene audio to `audio/tts/<scene>.ogg` for syncing to the phone. */
+export function ttsExportAudio(
+  workspace: string,
+  converterPath: string,
+): Promise<TtsExportResult> {
+  return call<TtsExportResult>("tts_export_audio", { workspace, converterPath });
+}
+
 /** True when the stored scene audio matches this text and these voices. */
 export function ttsSceneMatches(
   workspace: string,

@@ -94,6 +94,34 @@ export async function writeNewText(path: string, content: string): Promise<FileD
   return result;
 }
 
+export type BinaryDoc = {
+  path: string;
+  dataBase64: string;
+  mtimeMs: number;
+  size: number;
+};
+
+/** Reads a binary workspace file (voice audio) as base64 with its mtime. */
+export function readBinary(path: string): Promise<BinaryDoc> {
+  return invokeCommand<BinaryDoc>("read_binary", { path });
+}
+
+export async function saveBinary(
+  path: string,
+  base64: string,
+  expectedMtimeMs: number | null,
+): Promise<SaveOutcome> {
+  return enqueueWrite(path, () =>
+    invokeCommand<SaveOutcome>("save_binary", { path, base64, expectedMtimeMs }),
+  );
+}
+
+export async function writeNewBinary(path: string, base64: string): Promise<BinaryDoc> {
+  return enqueueWrite(path, () =>
+    invokeCommand<BinaryDoc>("write_new_binary", { path, base64 }),
+  );
+}
+
 export async function archiveFile(path: string, workspace: string): Promise<string> {
   const mtimeMs = isDesktop()
     ? await invokeCommand<number>("file_mtime", { path }).catch(() => undefined)

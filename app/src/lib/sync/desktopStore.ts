@@ -1,7 +1,16 @@
 import type { LocalFile, LocalStore } from "./types";
-import { isSyncablePath, normalizeRelativePath } from "./paths";
-import { sha256Hex, utf8Encode, utf8Decode } from "./hash";
-import { archiveFile, listDir, readText, saveText, writeNewText } from "../tauri";
+import { isAudioPath, isSyncablePath, normalizeRelativePath } from "./paths";
+import { base64ToBytes, bytesToBase64, sha256Hex, utf8Encode, utf8Decode } from "./hash";
+import {
+  archiveFile,
+  listDir,
+  readBinary,
+  readText,
+  saveBinary,
+  saveText,
+  writeNewBinary,
+  writeNewText,
+} from "../tauri";
 
 function joinWorkspace(workspace: string, relative: string): string {
   const separator = workspace.includes("\\") ? "\\" : "/";
@@ -50,8 +59,20 @@ export function desktopLocalStore(workspace: string): LocalStore {
         .filter((path): path is string => path !== null && isSyncablePath(path));
       const out: LocalFile[] = [];
       for (const relative of files) {
+        const absolute = joinWorkspace(workspace, relative);
         try {
-          const doc = await readText(joinWorkspace(workspace, relative));
+          if (isAudioPath(relative)) {
+            const doc = await readBinary(absolute);
+            const data = base64ToBytes(doc.dataBase64);
+            out.push({
+              path: normalizeRelativePath(relative),
+              sha256: await sha256Hex(data),
+              size: data.length,
+              mtimeMs: doc.mtimeMs,
+            });
+            continue;
+          }
+          const doc = await readText(absolute);
           const data = utf8Encode(doc.content);
           out.push({
             path: normalizeRelativePath(relative),
@@ -67,11 +88,28 @@ export function desktopLocalStore(workspace: string): LocalStore {
     },
 
     async read(path: string): Promise<Uint8Array> {
-      return utf8Encode((await readText(joinWorkspace(workspace, path))).content);
+      const absolute = joinWorkspace(workspace, path);
+      if (isAudioPath(path)) return base64ToBytes((await readBinary(absolute)).dataBase64);
+      return utf8Encode((await readText(absolute)).content);
     },
 
     async write(path: string, data: Uint8Array): Promise<void> {
       const absolute = joinWorkspace(workspace, path);
+      if (isAudioPath(path)) {
+        const base64 = bytesToBase64(data);
+        const current = await readBinary(absolute)
+          .then((doc) => doc.mtimeMs)
+          .catch(() => null);
+        if (current === null) {
+          await writeNewBinary(absolute, base64);
+          return;
+        }
+        const outcome = await saveBinary(absolute, base64, current);
+        if (outcome.kind === "conflict") {
+          throw new Error("El archivo local cambió durante la sincronización.");
+        }
+        return;
+      }
       const current = await fileMtime(absolute);
       const content = utf8Decode(data);
       if (current === null) {
@@ -91,7 +129,11 @@ export function desktopLocalStore(workspace: string): LocalStore {
     async writeConflict(path: string, data: Uint8Array): Promise<string> {
       const normalized = normalizeRelativePath(path);
       const relative = `.novelroot/conflicts/${normalized}`;
-      await writeNewText(joinWorkspace(workspace, relative), utf8Decode(data));
+      if (isAudioPath(normalized)) {
+        await writeNewBinary(joinWorkspace(workspace, relative), bytesToBase64(data));
+      } else {
+        await writeNewText(joinWorkspace(workspace, relative), utf8Decode(data));
+      }
       return relative;
     },
   };

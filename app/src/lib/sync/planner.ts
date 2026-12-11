@@ -1,4 +1,4 @@
-import { SHARED_PREFIX } from "./paths.ts";
+import { isSharedPath } from "./paths.ts";
 import type { PlanItem, SyncAction } from "./types.ts";
 
 /**
@@ -30,7 +30,7 @@ export function decide(
       action = "upload";
     }
   } else if (local === null && remote !== null) {
-    const shared = path.startsWith(SHARED_PREFIX);
+    const shared = isSharedPath(path);
     if (shared && base !== null && remote === base) {
       // A shared file deleted locally (a note) propagates to the server; its
       // tombstone then removes it everywhere.

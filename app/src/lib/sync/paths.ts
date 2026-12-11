@@ -2,6 +2,19 @@
 
 /** Files under this folder are edited on both devices, so deletes propagate. */
 export const SHARED_PREFIX = "notes/";
+/** Generated voice audio, transferred as binary and read-only on the phone. */
+export const AUDIO_PREFIX = "audio/";
+
+/** True for the generated voice audio, which needs binary file IO. */
+export function isAudioPath(path: string): boolean {
+  return normalizeRelativePath(path).split("/")[0]?.toLowerCase() === "audio";
+}
+
+/** Paths whose deletions are explicit and may propagate from the desktop. */
+export function isSharedPath(path: string): boolean {
+  const normalized = normalizeRelativePath(path);
+  return normalized.startsWith(SHARED_PREFIX) || normalized.startsWith(AUDIO_PREFIX);
+}
 
 export const SYNC_META_DIR = "_novelroot_sync";
 export const MANIFEST_PATH = `${SYNC_META_DIR}/manifest.json`;
@@ -75,6 +88,8 @@ export function isSyncablePath(path: string): boolean {
   if (EXCLUDED_FILES.has(name) && name !== "novelroot.json") return false;
   if (name === "novelroot.json" || name === "novelmark.json") return segments.length === 1;
   if (/\.(tmp|bak)$/i.test(name) || name.includes(".tmp-") || name.endsWith("~")) return false;
+  // audio/ carries only compressed voice audio, never Markdown.
+  if (segments[0].toLowerCase() === "audio") return /\.(ogg|opus)$/i.test(name);
   return /\.md$/i.test(name) || name === "novelroot.json" || name === "novelmark.json";
 }
 

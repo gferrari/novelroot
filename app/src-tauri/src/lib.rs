@@ -541,17 +541,15 @@ fn expected_file_conflict(
 /// When `expected_mtime_ms` is provided, nothing is written if the file is
 /// missing, changed, or replaced during backup. The caller receives `Conflict`
 /// so it can reload or explicitly overwrite instead of losing an external edit.
-#[tauri::command]
-fn save_text(
-    path: String,
-    content: String,
+fn save_bytes(
+    p: &Path,
+    bytes: &[u8],
     expected_mtime_ms: Option<u64>,
 ) -> Result<SaveOutcome, String> {
-    let p = PathBuf::from(&path);
-    let existing = match fs::metadata(&p) {
+    let existing = match fs::metadata(p) {
         Ok(meta) => Some(meta),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
-        Err(error) => return Err(read_path_error("No se pudo verificar", &p, error)),
+        Err(error) => return Err(read_path_error("No se pudo verificar", p, error)),
     };
 
     if expected_mtime_ms.is_some() && existing.is_none() {
@@ -560,7 +558,7 @@ fn save_text(
         });
     }
     if let Some(expected) = expected_mtime_ms {
-        if let Some(conflict) = expected_file_conflict(&p, expected, None)? {
+        if let Some(conflict) = expected_file_conflict(p, expected, None)? {
             return Ok(conflict);
         }
     }
@@ -568,26 +566,26 @@ fn save_text(
     let mut backup = None;
     let mut backup_path = None;
     if existing.is_some() {
-        let root = workspace_root_for(&p)?;
-        let relative = create_backup(&root, &p)?;
+        let root = workspace_root_for(p)?;
+        let relative = create_backup(&root, p)?;
         backup_path = Some(root.join(&relative));
         backup = Some(relative);
     }
 
-    let temporary = write_temporary_file(&p, content.as_bytes())
-        .map_err(|e| path_error("writeFailed", "No se pudo guardar", &p, e))?;
+    let temporary = write_temporary_file(p, bytes)
+        .map_err(|e| path_error("writeFailed", "No se pudo guardar", p, e))?;
     let result = (|| {
         if let Some(expected) = expected_mtime_ms {
             if let Some(conflict) =
-                expected_file_conflict(&p, expected, backup_path.as_deref())?
+                expected_file_conflict(p, expected, backup_path.as_deref())?
             {
                 return Ok(conflict);
             }
         }
-        fs::rename(&temporary, &p)
-            .map_err(|e| path_error("writeFailed", "No se pudo guardar", &p, e))?;
-        let meta = fs::metadata(&p)
-            .map_err(|e| path_error("verifyFailed", "No se pudo verificar", &p, e))?;
+        fs::rename(&temporary, p)
+            .map_err(|e| path_error("writeFailed", "No se pudo guardar", p, e))?;
+        let meta = fs::metadata(p)
+            .map_err(|e| path_error("verifyFailed", "No se pudo verificar", p, e))?;
         Ok(SaveOutcome::Saved {
             mtime_ms: mtime_ms(&meta),
             backup,
@@ -597,20 +595,38 @@ fn save_text(
     result
 }
 
-/// Creates a new text file. Refuses to overwrite an existing one.
 #[tauri::command]
-fn write_new_text(path: String, content: String) -> Result<FileDoc, String> {
-    let p = PathBuf::from(&path);
+fn save_text(
+    path: String,
+    content: String,
+    expected_mtime_ms: Option<u64>,
+) -> Result<SaveOutcome, String> {
+    save_bytes(&PathBuf::from(&path), content.as_bytes(), expected_mtime_ms)
+}
+
+/// Saves binary content (base64) with the same guard and backup as text.
+#[tauri::command]
+fn save_binary(
+    path: String,
+    base64: String,
+    expected_mtime_ms: Option<u64>,
+) -> Result<SaveOutcome, String> {
+    let bytes = decode_asset(&base64)?;
+    save_bytes(&PathBuf::from(&path), &bytes, expected_mtime_ms)
+}
+
+/// Creates a new file exclusively (no overwrite), shared by text and binary.
+fn write_new_bytes(p: &Path, bytes: &[u8]) -> Result<(), String> {
     if p.exists() {
         return Err(app_path_error(
             "alreadyExists",
             format!("El archivo ya existe: {}", p.display()),
-            &p,
+            p,
         ));
     }
-    let temporary = write_temporary_file(&p, content.as_bytes())
-        .map_err(|e| path_error("createFailed", "No se pudo crear", &p, e))?;
-    let linked = fs::hard_link(&temporary, &p);
+    let temporary = write_temporary_file(p, bytes)
+        .map_err(|e| path_error("createFailed", "No se pudo crear", p, e))?;
+    let linked = fs::hard_link(&temporary, p);
     let _ = fs::remove_file(&temporary);
     match linked {
         Ok(()) => {}
@@ -618,18 +634,63 @@ fn write_new_text(path: String, content: String) -> Result<FileDoc, String> {
             return Err(app_path_error(
                 "alreadyExists",
                 format!("El archivo ya existe: {}", p.display()),
-                &p,
+                p,
             ));
         }
         Err(error) => {
-            return Err(path_error("createFailed", "No se pudo crear", &p, error));
+            return Err(path_error("createFailed", "No se pudo crear", p, error));
         }
     }
+    Ok(())
+}
+
+/// Creates a new text file. Refuses to overwrite an existing one.
+#[tauri::command]
+fn write_new_text(path: String, content: String) -> Result<FileDoc, String> {
+    let p = PathBuf::from(&path);
+    write_new_bytes(&p, content.as_bytes())?;
     let meta = fs::metadata(&p)
         .map_err(|e| path_error("verifyFailed", "No se pudo verificar", &p, e))?;
     Ok(FileDoc {
         path: p.to_string_lossy().into_owned(),
         content,
+        mtime_ms: mtime_ms(&meta),
+        size: meta.len(),
+    })
+}
+
+/// Creates a new binary file (base64). Refuses to overwrite an existing one.
+#[tauri::command]
+fn write_new_binary(path: String, base64: String) -> Result<BinaryDoc, String> {
+    let p = PathBuf::from(&path);
+    let bytes = decode_asset(&base64)?;
+    write_new_bytes(&p, &bytes)?;
+    let meta = fs::metadata(&p)
+        .map_err(|e| path_error("verifyFailed", "No se pudo verificar", &p, e))?;
+    Ok(BinaryDoc {
+        path: p.to_string_lossy().into_owned(),
+        data_base64: STANDARD.encode(&bytes),
+        mtime_ms: mtime_ms(&meta),
+        size: meta.len(),
+    })
+}
+
+/// Reads a binary file as base64, capped like any other asset.
+#[tauri::command]
+fn read_binary(path: String) -> Result<BinaryDoc, String> {
+    let p = PathBuf::from(&path);
+    let meta = fs::metadata(&p).map_err(|e| read_path_error("No se pudo leer", &p, e))?;
+    if meta.len() > MAX_ASSET_SIZE as u64 {
+        return Err(app_path_error(
+            "mediaTooLarge",
+            "El archivo supera el máximo de 10 MiB.",
+            &p,
+        ));
+    }
+    let bytes = fs::read(&p).map_err(|e| read_path_error("No se pudo leer", &p, e))?;
+    Ok(BinaryDoc {
+        path: p.to_string_lossy().into_owned(),
+        data_base64: STANDARD.encode(&bytes),
         mtime_ms: mtime_ms(&meta),
         size: meta.len(),
     })
@@ -904,6 +965,16 @@ struct ImportedAsset {
 struct AssetData {
     data_base64: String,
     mime: &'static str,
+    size: u64,
+}
+
+/// Binary workspace file: base64 payload plus the guard metadata sync needs.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct BinaryDoc {
+    path: String,
+    data_base64: String,
+    mtime_ms: u64,
     size: u64,
 }
 
@@ -2395,7 +2466,10 @@ pub fn run() {
             write_mcp_session,
             project_identity,
             save_text,
+            save_binary,
+            read_binary,
             write_new_text,
+            write_new_binary,
             archive_file,
             list_dir,
             open_workspace,
@@ -2435,6 +2509,7 @@ pub fn run() {
             tts::tts_scene_index,
             tts::tts_read_scene,
             tts::tts_scene_matches,
+            tts::tts_export_audio,
             tts::tts_clear_audio
         ])
         .run(tauri::generate_context!())
