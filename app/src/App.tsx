@@ -624,7 +624,7 @@ function NovelRootApp() {
       )}
 
       {settingsOpen ? (
-        <div className="editor-overlay">
+        <div className="settings-modal">
           <SettingsView
             workspace={workspace}
             initialSection={settingsSection}
