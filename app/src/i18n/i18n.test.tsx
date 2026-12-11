@@ -49,7 +49,7 @@ describe("i18n dictionaries", () => {
     expect(zhCN.nav.bible).toBe("设定集");
     expect(zhCN.schema.bible.label).toBe("设定集");
     expect(zhCN.schema.bible.sections.canonRules.label).toBe("核心设定");
-    expect(zhCN.cast.voiceTab).toBe("文风");
+    expect(zhCN.cast.voiceTab).toBe("写作文风");
     expect(zhCN.schema.voice.label).toBe("文风");
     expect(zhCN.schema.character.fields.portrait.label).toBe("立绘");
     expect(zhCN.schema.scene.fields.movement.label).toBe("叙事阶段");
