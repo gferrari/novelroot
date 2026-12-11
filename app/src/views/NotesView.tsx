@@ -1,8 +1,25 @@
 import { useCallback, useEffect, useState } from "react";
-import { ArrowLeft, ArrowRight, Check, Plus, StickyNote, Trash2, TriangleAlert } from "lucide-react";
+import {
+  ArrowLeft,
+  ArrowRight,
+  Check,
+  ChevronDown,
+  Plus,
+  Search,
+  StickyNote,
+  Trash2,
+  TriangleAlert,
+  X,
+} from "lucide-react";
 import { useConfirm } from "../components/ConfirmProvider";
 import { EmptyState } from "../components/EmptyState";
 import { SegmentedTabs } from "../components/SegmentedTabs";
+import {
+  chapterOpenStorageKey,
+  readCollapsedChapters,
+  toggleCollapsedChapter,
+  writeCollapsedChapters,
+} from "../lib/chapterOpenState";
 import { EntityAlerts, EntityHeader } from "../components/forms/EntityHeader";
 import { EntityForm, SelectField, TextField } from "../components/forms/Field";
 import { useEntity } from "../hooks/useEntity";
@@ -34,8 +51,10 @@ function notePreview(values: EntitySummary["values"]): string {
   return "";
 }
 
+const PAGE_SIZE = 60;
+
 export function NotesView({ workspace, active, onOpenSource, resetSignal }: NotesViewProps) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const errorMessage = useBackendErrorFormatter();
   const statusOptions = localizeOptions(NOTE_STATUS_OPTIONS, t);
   const { note: noteSchema, scene: sceneSchema } = useWorkspaceSchemas();
@@ -45,6 +64,12 @@ export function NotesView({ workspace, active, onOpenSource, resetSignal }: Note
   const [notes, setNotes] = useState<EntitySummary[]>([]);
   const [scenes, setScenes] = useState<EntitySummary[]>([]);
   const [tab, setTab] = useState<"open" | "done">("open");
+  const [query, setQuery] = useState("");
+  const [limit, setLimit] = useState(PAGE_SIZE);
+  const groupsStorageKey = chapterOpenStorageKey(workspace, "notes");
+  const [collapsedGroups, setCollapsedGroups] = useState<Set<string>>(() =>
+    readCollapsedChapters(localStorage, chapterOpenStorageKey(workspace, "notes")),
+  );
   const [selectedNoteId, setSelectedNoteId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -112,6 +137,20 @@ export function NotesView({ workspace, active, onOpenSource, resetSignal }: Note
     setSelectedNoteId(null);
     setCreatingNote(false);
   }, [resetSignal]);
+
+  useEffect(() => {
+    setCollapsedGroups(readCollapsedChapters(localStorage, groupsStorageKey));
+  }, [groupsStorageKey]);
+
+  useEffect(() => {
+    setLimit(PAGE_SIZE);
+  }, [query, tab]);
+
+  const toggleGroup = (key: string) => {
+    const next = toggleCollapsedChapter(collapsedGroups, key);
+    writeCollapsedChapters(localStorage, groupsStorageKey, next);
+    setCollapsedGroups(next);
+  };
 
   const createNote = async () => {
     const title = newNoteTitle.trim();
@@ -293,10 +332,50 @@ export function NotesView({ workspace, active, onOpenSource, resetSignal }: Note
   const isDone = (item: EntitySummary) => String(item.values.status ?? "open") === "done";
   const openNotes = notes.filter((item) => !isDone(item));
   const doneNotes = notes.filter(isDone);
+  const chapterNumber = (value: string) => {
+    const number = Number(value.trim());
+    return Number.isFinite(number) ? number : Number.POSITIVE_INFINITY;
+  };
+  const matchesQuery = (item: EntitySummary) => {
+    const q = query.trim().toLowerCase();
+    if (!q) return true;
+    const scene = sceneForTarget(String(item.values.target ?? ""));
+    return [
+      item.title,
+      item.id,
+      String(item.values.body ?? ""),
+      String(item.values.target ?? ""),
+      String(item.values.anchorText ?? ""),
+      scene?.title ?? "",
+    ]
+      .join(" ")
+      .toLowerCase()
+      .includes(q);
+  };
   // Both tabs share one board; resolved notes only differ by the stamp.
-  const visibleNotes = (tab === "open" ? openNotes : doneNotes)
-    .slice()
+  const filteredNotes = (tab === "open" ? openNotes : doneNotes)
+    .filter(matchesQuery)
     .sort((a, b) => b.mtimeMs - a.mtimeMs);
+  const limitedNotes = filteredNotes.slice(0, limit);
+  const groups = new Map<string, EntitySummary[]>();
+  for (const item of limitedNotes) {
+    const key = sceneForTarget(String(item.values.target ?? ""))?.id ?? "sin";
+    groups.set(key, [...(groups.get(key) ?? []), item]);
+  }
+  const orderedGroups = [...groups.entries()].sort(([a], [b]) => {
+    if (a === "sin") return 1;
+    if (b === "sin") return -1;
+    const sceneA = sceneById.get(a);
+    const sceneB = sceneById.get(b);
+    return (
+      chapterNumber(String(sceneA?.values.chapter ?? "")) -
+        chapterNumber(String(sceneB?.values.chapter ?? "")) ||
+      (sceneA?.title ?? a).localeCompare(sceneB?.title ?? b, locale, {
+        numeric: true,
+        sensitivity: "base",
+      })
+    );
+  });
 
   return (
     <section className="view" key="notes-overview">
@@ -402,7 +481,7 @@ export function NotesView({ workspace, active, onOpenSource, resetSignal }: Note
               body={t.documents.noteEmptyBody}
             />
           )}
-          {!loading && !error && notes.length > 0 && visibleNotes.length === 0 && (
+          {!loading && !error && notes.length > 0 && !query.trim() && filteredNotes.length === 0 && (
             <EmptyState
               icon={tab === "done" ? Check : StickyNote}
               title={tab === "done" ? t.documents.notesDone : t.documents.notesOpen}
@@ -427,76 +506,148 @@ export function NotesView({ workspace, active, onOpenSource, resetSignal }: Note
             </div>
           )}
 
-          {!loading && !error && visibleNotes.length > 0 && (
-            <div className="note-board">
-              {visibleNotes.map((item) => {
-                const target = String(item.values.target ?? "").trim();
-                const anchorLine = String(item.values.anchorLine ?? "").trim();
-                const status = String(item.values.status ?? "open");
-                const done = status === "done";
-                const scene = sceneForTarget(target);
-                return (
-                  <div
-                    className={`note-card${done ? " note-card--done" : ""}`}
-                    key={item.id}
+          <div className="notes-toolbar">
+            <label className="notes-search">
+              <Search size={13} />
+              <input
+                className="input"
+                value={query}
+                onChange={(event) => setQuery(event.target.value)}
+                placeholder={t.documents.notesSearch}
+              />
+              {query && (
+                <button
+                  type="button"
+                  className="notes-search__clear"
+                  aria-label={t.common.close}
+                  onClick={() => setQuery("")}
+                >
+                  <X size={12} />
+                </button>
+              )}
+            </label>
+          </div>
+
+          {!loading && !error && query.trim() && filteredNotes.length === 0 && (
+            <EmptyState
+              icon={Search}
+              title={t.documents.notesNoResults}
+              body={t.documents.notesSearch}
+            />
+          )}
+
+          {!loading &&
+            !error &&
+            orderedGroups.map(([key, list]) => {
+              const scene = key === "sin" ? null : sceneById.get(key);
+              const open = !collapsedGroups.has(key);
+              return (
+                <section className="notes-group" key={key}>
+                  <button
+                    type="button"
+                    className="notes-group__head"
+                    aria-expanded={open}
+                    onClick={() => toggleGroup(key)}
                   >
-                    <span className="note-card__tape" aria-hidden="true" />
-                    <button
-                      type="button"
-                      className="note-card__open"
-                      onClick={() => setSelectedNoteId(item.id)}
-                    >
-                      <span className={`note-card__title${done ? " note-card__title--done" : ""}`}>
-                        {item.title}
-                      </span>
-                      {notePreview(item.values) && (
-                        <span className="note-card__body">{notePreview(item.values)}</span>
-                      )}
-                    </button>
-                    <div className="note-card__footer">
-                      {scene ? (
-                        <button
-                          type="button"
-                          className="note-card__scene note-card__scene--link"
-                          title={t.documents.goToScene}
-                          onClick={() => openScene(scene.id)}
-                        >
-                          <span className="note-card__scene-name">
-                            {scene.values.chapter
-                              ? `${t.map.chapter} ${scene.values.chapter} · `
-                              : ""}
-                            {scene.title}
-                          </span>
-                          {anchorLine && <em>L{anchorLine}</em>}
-                        </button>
-                      ) : target ? (
-                        <span className="note-card__scene">
-                          <span className="note-card__scene-name">{target}</span>
-                          {anchorLine && <em>L{anchorLine}</em>}
-                        </span>
-                      ) : null}
-                      {done ? (
-                        <span className="note-card__stamp">
-                          <Check size={10} />
-                          {statusLabel(status)}
-                        </span>
-                      ) : (
-                        <span className="note-card__status">{statusLabel(status)}</span>
-                      )}
+                    <ChevronDown
+                      className={`chapter__chev${open ? " chapter__chev--open" : ""}`}
+                      size={14}
+                    />
+                    <span className="notes-group__title">
+                      {scene
+                        ? `${scene.values.chapter ? `${t.map.chapter} ${scene.values.chapter} · ` : ""}${scene.title}`
+                        : t.documents.notesNoScene}
+                    </span>
+                    <span className="notes-group__count">{list.length}</span>
+                  </button>
+                  {open && (
+                    <div className="note-board">
+                      {list.map((item) => {
+                        const target = String(item.values.target ?? "").trim();
+                        const anchorLine = String(item.values.anchorLine ?? "").trim();
+                        const status = String(item.values.status ?? "open");
+                        const done = status === "done";
+                        return (
+                          <div
+                            className={`note-card${done ? " note-card--done" : ""}`}
+                            key={item.id}
+                          >
+                            <span className="note-card__tape" aria-hidden="true" />
+                            <button
+                              type="button"
+                              className="note-card__open"
+                              onClick={() => setSelectedNoteId(item.id)}
+                            >
+                              <span
+                                className={`note-card__title${done ? " note-card__title--done" : ""}`}
+                              >
+                                {item.title}
+                              </span>
+                              {notePreview(item.values) && (
+                                <span className="note-card__body">
+                                  {notePreview(item.values)}
+                                </span>
+                              )}
+                            </button>
+                            <div className="note-card__footer">
+                              {scene ? (
+                                <button
+                                  type="button"
+                                  className="note-card__scene note-card__scene--link"
+                                  title={t.documents.goToScene}
+                                  onClick={() => openScene(scene.id)}
+                                >
+                                  <span className="note-card__scene-name">
+                                    {scene.values.chapter
+                                      ? `${t.map.chapter} ${scene.values.chapter} · `
+                                      : ""}
+                                    {scene.title}
+                                  </span>
+                                  {anchorLine && <em>L{anchorLine}</em>}
+                                </button>
+                              ) : target ? (
+                                <span className="note-card__scene">
+                                  <span className="note-card__scene-name">{target}</span>
+                                  {anchorLine && <em>L{anchorLine}</em>}
+                                </span>
+                              ) : null}
+                              {done ? (
+                                <span className="note-card__stamp">
+                                  <Check size={10} />
+                                  {statusLabel(status)}
+                                </span>
+                              ) : (
+                                <span className="note-card__status">
+                                  {statusLabel(status)}
+                                </span>
+                              )}
+                            </div>
+                            <button
+                              type="button"
+                              className="note-card__delete"
+                              title={t.delete.action}
+                              aria-label={`${t.delete.action}: ${item.title}`}
+                              onClick={() => void deleteNote(item)}
+                            >
+                              <Trash2 size={12} />
+                            </button>
+                          </div>
+                        );
+                      })}
                     </div>
-                    <button
-                      type="button"
-                      className="note-card__delete"
-                      title={t.delete.action}
-                      aria-label={`${t.delete.action}: ${item.title}`}
-                      onClick={() => void deleteNote(item)}
-                    >
-                      <Trash2 size={12} />
-                    </button>
-                  </div>
-                );
-              })}
-            </div>
+                  )}
+                </section>
+              );
+            })}
+
+          {!loading && !error && filteredNotes.length > limit && (
+            <button
+              type="button"
+              className="btn notes-more"
+              onClick={() => setLimit((current) => current + PAGE_SIZE)}
+            >
+              {t.documents.notesMore} ({filteredNotes.length - limit})
+            </button>
           )}
         </div>
       </div>
