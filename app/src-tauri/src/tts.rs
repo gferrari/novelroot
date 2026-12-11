@@ -175,8 +175,23 @@ fn read_config(workspace: &Path) -> Result<TtsConfig, String> {
     })
 }
 
+/// Models that could read `language`, in preference order. A language model
+/// wins over the multilingual one; Spanish keeps its legacy folder name.
+fn model_candidates(base: &Path, language: &str) -> Vec<PathBuf> {
+    let language = language.trim().to_lowercase();
+    let mut candidates = Vec::new();
+    if !language.is_empty() {
+        candidates.push(base.join(format!("phonon-40m-{language}")));
+    }
+    candidates.push(base.join("phonon-40m-multilingual"));
+    if language == "es" {
+        candidates.push(base.join("phonon-40m-es"));
+    }
+    candidates
+}
+
 /// Portable layout: `ptts.exe` and `models/tts/` live next to novelroot.exe.
-fn bundled_paths() -> (Option<PathBuf>, Option<PathBuf>, Option<PathBuf>) {
+fn bundled_paths(language: &str) -> (Option<PathBuf>, Option<PathBuf>, Option<PathBuf>) {
     let Some(root) = std::env::current_exe()
         .ok()
         .and_then(|executable| executable.parent().map(Path::to_path_buf))
@@ -186,18 +201,20 @@ fn bundled_paths() -> (Option<PathBuf>, Option<PathBuf>, Option<PathBuf>) {
     let ptts = [root.join("ptts.exe"), root.join("bin").join("ptts.exe")]
         .into_iter()
         .find(|candidate| candidate.is_file());
-    let model = root.join("models").join("tts").join("phonon-40m-es");
+    let model = model_candidates(&root.join("models").join("tts"), language)
+        .into_iter()
+        .find(|candidate| candidate.is_dir());
     let voices = root.join("models").join("tts").join("phonon-voices");
     (
         ptts,
-        model.is_dir().then_some(model),
+        model,
         voices.is_dir().then_some(voices),
     )
 }
 
 /// Empty settings fall back to the bundled engine; explicit values always win.
 fn effective_config(config: TtsConfig) -> TtsConfig {
-    let (ptts, model, voices) = bundled_paths();
+    let (ptts, model, voices) = bundled_paths(&config.language);
     let or_bundled = |value: &str, bundled: Option<PathBuf>| {
         if value.trim().is_empty() {
             bundled.map(|path| path.to_string_lossy().into_owned()).unwrap_or_default()
@@ -840,6 +857,20 @@ mod tests {
         assert!(safe_scene_id(".hidden").is_err());
         assert!(safe_scene_id("a/b").is_err());
         assert!(safe_scene_id("").is_err());
+    }
+
+    #[test]
+    fn model_candidates_follow_the_language() {
+        let base = Path::new("models/tts");
+        let es = model_candidates(base, "es");
+        assert_eq!(es[0], base.join("phonon-40m-es"));
+        assert_eq!(es[1], base.join("phonon-40m-multilingual"));
+        // The legacy Spanish folder is never offered for another language.
+        let en = model_candidates(base, "en");
+        assert_eq!(en[0], base.join("phonon-40m-en"));
+        assert_eq!(en[1], base.join("phonon-40m-multilingual"));
+        assert!(!en.iter().any(|candidate| candidate.ends_with("phonon-40m-es")));
+        assert_eq!(model_candidates(base, " ES ")[0], base.join("phonon-40m-es"));
     }
 
     #[test]
