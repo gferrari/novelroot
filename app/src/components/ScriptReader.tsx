@@ -45,6 +45,8 @@ import { scriptNeighbors, scriptReadingOrder, type ScriptReadingItem } from "../
 import { listDir, readMediaAsset } from "../lib/tauri";
 import {
   ttsAudioUrl,
+  ttsConfigLoad,
+  ttsConfigSave,
   ttsGenerateScene,
   ttsReadScene,
   ttsSceneIndex,
@@ -53,6 +55,7 @@ import {
   ttsSegmentsFromBlocks,
   ttsStatus,
   type TtsAudio,
+  type TtsConfig,
   type TtsIndexEntry,
 } from "../lib/tts";
 import { normalizeSpeakerName, speakerColor } from "../lib/speakerLabels";
@@ -196,6 +199,8 @@ export function ScriptReader({
   const [openNoteError, setOpenNoteError] = useState<string | null>(null);
   const confirm = useConfirm();
   const [characterIdByName, setCharacterIdByName] = useState<Record<string, string>>({});
+  const [characters, setCharacters] = useState<{ id: string; title: string }[]>([]);
+  const [ttsConfig, setTtsConfig] = useState<TtsConfig | null>(null);
   const [ttsReady, setTtsReady] = useState(false);
   const [ttsEntry, setTtsEntry] = useState<TtsIndexEntry | null>(null);
   const [ttsAudio, setTtsAudio] = useState<TtsAudio | null>(null);
@@ -240,6 +245,7 @@ export function ScriptReader({
             characters.map((entry) => [normalizeSpeakerName(entry.title), entry.id]),
           ),
         );
+        setCharacters(characters.map((entry) => ({ id: entry.id, title: entry.title })));
         setTargetLabels(Object.fromEntries(scenes.map((entry) => [entry.id, {
           title: entry.title,
           chapter: String(entry.values.chapter ?? ""),
@@ -275,6 +281,28 @@ export function ScriptReader({
     scenePath.split(/[\\/]/).pop()?.replace(/\.md$/i, "") ?? "";
   const neighbors = scriptNeighbors(readingOrder, currentSceneId);
   const scriptRelativePath = `script/${currentSceneId}.md`;
+  const sceneAliases = ttsConfig?.sceneSpeakerAliases?.[currentSceneId] ?? {};
+
+  // Character ids plus this scene's aliases ("???" -> Lyra réplica), so a
+  // hidden speaker keeps their real voice.
+  const speakerMap = useMemo(() => {
+    const merged: Record<string, string> = { ...characterIdByName };
+    const aliases = ttsConfig?.sceneSpeakerAliases?.[currentSceneId] ?? {};
+    for (const [label, characterId] of Object.entries(aliases)) {
+      merged[normalizeSpeakerName(label)] = characterId;
+    }
+    return merged;
+  }, [characterIdByName, currentSceneId, ttsConfig]);
+
+  const unresolvedSpeakers = useMemo(() => {
+    const names = new Set<string>();
+    for (const block of blocks) {
+      if (block.type !== "dialogue") continue;
+      const name = block.speaker.trim();
+      if (name && !speakerMap[normalizeSpeakerName(name)]) names.add(name);
+    }
+    return [...names];
+  }, [blocks, speakerMap]);
 
   useEffect(() => {
     let cancelled = false;
@@ -347,6 +375,13 @@ export function ScriptReader({
     setTtsAudio(null);
     setTtsEntry(null);
     setTtsError(null);
+    void ttsConfigLoad(workspace)
+      .then((config) => {
+        if (!cancelled) setTtsConfig(config);
+      })
+      .catch(() => {
+        if (!cancelled) setTtsConfig(null);
+      });
     void ttsStatus(workspace)
       .then(async (status) => {
         if (cancelled) return;
@@ -373,7 +408,7 @@ export function ScriptReader({
     setTtsBusy(true);
     setTtsError(null);
     try {
-      const segments = ttsSegmentsFromBlocks(blocks, characterIdByName);
+      const segments = ttsSegmentsFromBlocks(blocks, speakerMap);
       const result = await ttsGenerateScene(workspace, currentSceneId, segments, force);
       const audio = await ttsReadScene(workspace, currentSceneId);
       setTtsEntry({
@@ -392,6 +427,25 @@ export function ScriptReader({
     }
   };
 
+  /** Binds a hidden speaker label ("???") to a character for this scene only. */
+  const assignSpeaker = async (label: string, characterId: string) => {
+    if (!ttsConfig) return;
+    const sceneSpeakerAliases = { ...(ttsConfig.sceneSpeakerAliases ?? {}) };
+    const forScene = { ...(sceneSpeakerAliases[currentSceneId] ?? {}) };
+    if (characterId) forScene[label] = characterId;
+    else delete forScene[label];
+    if (Object.keys(forScene).length > 0) sceneSpeakerAliases[currentSceneId] = forScene;
+    else delete sceneSpeakerAliases[currentSceneId];
+    const next = { ...ttsConfig, sceneSpeakerAliases };
+    setTtsConfig(next);
+    setTtsError(null);
+    try {
+      setTtsConfig(await ttsConfigSave(workspace, next));
+    } catch (reason) {
+      setTtsError(errorMessage(reason));
+    }
+  };
+
   // The script or a voice changed since this audio was generated: warn
   // instead of playing something that no longer matches the text.
   useEffect(() => {
@@ -403,7 +457,7 @@ export function ScriptReader({
     void ttsSceneMatches(
       workspace,
       currentSceneId,
-      ttsSegmentsFromBlocks(blocks, characterIdByName),
+      ttsSegmentsFromBlocks(blocks, speakerMap),
     )
       .then((matches) => {
         if (!cancelled) setTtsStale(!matches);
@@ -414,7 +468,7 @@ export function ScriptReader({
     return () => {
       cancelled = true;
     };
-  }, [blocks, characterIdByName, currentSceneId, ttsAudio, workspace]);
+  }, [blocks, currentSceneId, speakerMap, ttsAudio, workspace]);
 
   const clamp = (value: number, min: number, max: number) =>
     Math.min(Math.max(value, min), Math.max(min, max));
@@ -804,6 +858,27 @@ export function ScriptReader({
             {ttsBusy ? <Loader2 size={13} className="spin" /> : <Volume2 size={13} />}
             {ttsBusy ? t.tts.generating : ttsAudio ? t.tts.regenerate : t.tts.generate}
           </button>
+          {unresolvedSpeakers.length > 0 && (
+            <span className="script-reader__tts-alias">
+              <span className="script-reader__tts-alias-label">{t.tts.aliasWho}</span>
+              {unresolvedSpeakers.map((label) => (
+                <label key={label}>
+                  <em>{label}</em>
+                  <select
+                    value={sceneAliases[label] ?? ""}
+                    onChange={(event) => void assignSpeaker(label, event.target.value)}
+                  >
+                    <option value="">{t.tts.aliasDefault}</option>
+                    {characters.map((entry) => (
+                      <option key={entry.id} value={entry.id}>
+                        {entry.title}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              ))}
+            </span>
+          )}
           {ttsStale && (
             <span className="script-reader__tts-stale">
               <TriangleAlert size={12} />

@@ -32,6 +32,8 @@ export type TtsConfig = {
   narratorVoice: string;
   /** Character id -> catalog voice name. */
   characterVoices: Record<string, string>;
+  /** Scene id -> speaker label ("???") -> character id. */
+  sceneSpeakerAliases: Record<string, Record<string, string>>;
 };
 
 export type TtsStatus = {
@@ -87,6 +89,7 @@ export function emptyTtsConfig(): TtsConfig {
     defaultVoice: "",
     narratorVoice: "",
     characterVoices: {},
+    sceneSpeakerAliases: {},
   };
 }
 
@@ -222,10 +225,13 @@ export function ttsSegmentsFromBlocks(
   const push = (speakerName: string, text: string) => {
     const clean = text.trim();
     if (!clean) return;
-    const speaker = speakerName.trim()
-      ? characterIdByName[normalizeSpeakerName(speakerName)] ?? ""
+    const name = speakerName.trim();
+    // A named speaker without a sheet ("???") must not fall back to the
+    // narration voice: the pseudo id keeps it as a character-like speaker.
+    const speaker = name
+      ? characterIdByName[normalizeSpeakerName(name)] ?? `name:${normalizeSpeakerName(name)}`
       : "";
-    segments.push({ speaker, speakerName: speakerName.trim(), text: clean });
+    segments.push({ speaker, speakerName: name, text: clean });
   };
   for (const block of blocks) {
     if (block.type === "narration") push("", block.text);

@@ -397,6 +397,8 @@ export const es = {
     regenerate: "Regenerar",
     noAudio: "Sin audio todavía.",
     staleNote: "El guion cambió desde que se generó este audio.",
+    aliasWho: "¿Quién habla?",
+    aliasDefault: "Voz por defecto",
     lines: (count: number) => `${count} ${count === 1 ? "línea" : "líneas"}`,
     batchProgress: (done: number, total: number) => `${done} de ${total} escenas`,
     batchDone: (count: number, failed: number) =>

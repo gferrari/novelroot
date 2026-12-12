@@ -49,12 +49,14 @@ describe("ttsSegmentsFromBlocks", () => {
     expect(segments[1].speakerName).toBe("Mara");
   });
 
-  it("leaves an unknown speaker without a character id", () => {
+  it("keeps an unknown speaker out of the narration voice", () => {
     const segments = ttsSegmentsFromBlocks(
       [{ type: "dialogue", speaker: "???", text: "No entiendo." }],
       {},
     );
-    expect(segments).toEqual([{ speaker: "", speakerName: "???", text: "No entiendo." }]);
+    expect(segments).toEqual([
+      { speaker: "name:???", speakerName: "???", text: "No entiendo." },
+    ]);
   });
 
   it("skips empty text", () => {
