@@ -4,16 +4,28 @@
 export const SHARED_PREFIX = "notes/";
 /** Generated voice audio, transferred as binary and read-only on the phone. */
 export const AUDIO_PREFIX = "audio/";
+/** Cast portraits: the only Media the phone gets. */
+export const CAST_MEDIA_PREFIX = "media/characters/";
 
 /** True for the generated voice audio, which needs binary file IO. */
 export function isAudioPath(path: string): boolean {
   return normalizeRelativePath(path).split("/")[0]?.toLowerCase() === "audio";
 }
 
+/** Binary project files (voice audio and cast portraits) need byte IO. */
+export function isBinaryPath(path: string): boolean {
+  const normalized = normalizeRelativePath(path).toLowerCase();
+  return normalized.startsWith(AUDIO_PREFIX) || normalized.startsWith(CAST_MEDIA_PREFIX);
+}
+
 /** Paths whose deletions are explicit and may propagate from the desktop. */
 export function isSharedPath(path: string): boolean {
   const normalized = normalizeRelativePath(path);
-  return normalized.startsWith(SHARED_PREFIX) || normalized.startsWith(AUDIO_PREFIX);
+  return (
+    normalized.startsWith(SHARED_PREFIX) ||
+    normalized.startsWith(AUDIO_PREFIX) ||
+    normalized.startsWith(CAST_MEDIA_PREFIX)
+  );
 }
 
 export const SYNC_META_DIR = "_novelroot_sync";
@@ -82,6 +94,14 @@ export function isSyncablePath(path: string): boolean {
   if (!normalized) return false;
   const segments = normalized.split("/");
   if (segments.some((segment) => segment === ".." || segment === "")) return false;
+  // Only cast portraits travel from Media, never the whole library.
+  if (segments[0].toLowerCase() === "media") {
+    return (
+      segments.length === 3 &&
+      segments[1].toLowerCase() === "characters" &&
+      /\.(png|jpe?g|webp|gif)$/i.test(segments[2])
+    );
+  }
   if (segments.some((segment) => EXCLUDED_DIRS.has(segment.toLowerCase()))) return false;
   const name = segments[segments.length - 1];
   if (name.startsWith(".")) return false;

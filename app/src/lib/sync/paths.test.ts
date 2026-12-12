@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   BASE_FOLDER_MISSING_MESSAGE,
   isAudioPath,
+  isBinaryPath,
   isSharedPath,
   isSyncablePath,
   resolveFtpRoot,
@@ -61,6 +62,18 @@ describe("resolveFtpRoot", () => {
     expect(isSharedPath("audio/tts/e1_1.ogg")).toBe(true);
     expect(isSharedPath("notes/idea.md")).toBe(true);
     expect(isSharedPath("structure/e1_1.md")).toBe(false);
+  });
+
+  it("syncs cast portraits only from Media, as binary", () => {
+    expect(isSyncablePath("media/characters/nora.png")).toBe(true);
+    expect(isSyncablePath("media/characters/nora.jpg")).toBe(true);
+    expect(isSyncablePath("media/backgrounds/station.png")).toBe(false);
+    expect(isSyncablePath("media/audio/theme.ogg")).toBe(false);
+    expect(isSyncablePath("media/characters/nora.txt")).toBe(false);
+    expect(isBinaryPath("media/characters/nora.png")).toBe(true);
+    expect(isBinaryPath("audio/tts/e1_1.ogg")).toBe(true);
+    expect(isBinaryPath("script/e1_1.md")).toBe(false);
+    expect(isSharedPath("media/characters/nora.png")).toBe(true);
   });
 
   it("keeps the clear missing-base message", () => {

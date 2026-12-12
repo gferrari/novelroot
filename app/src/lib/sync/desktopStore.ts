@@ -1,5 +1,5 @@
 import type { LocalFile, LocalStore } from "./types";
-import { isAudioPath, isSyncablePath, normalizeRelativePath } from "./paths";
+import { isBinaryPath, isSyncablePath, normalizeRelativePath } from "./paths";
 import { base64ToBytes, bytesToBase64, sha256Hex, utf8Encode, utf8Decode } from "./hash";
 import {
   archiveFile,
@@ -32,7 +32,19 @@ async function walk(workspace: string, directory: string): Promise<string[]> {
       const relative = relativeFrom(workspace, entry.path);
       if (!relative) continue;
       const first = relative.split("/")[0]?.toLowerCase();
-      if (first === ".novelroot" || first === ".novelmark" || first === "media" || first === "source" || first === "_archivo" || first === "node_modules" || first === ".git") {
+      const lower = relative.toLowerCase();
+      if (
+        first === ".novelroot" ||
+        first === ".novelmark" ||
+        first === "source" ||
+        first === "_archivo" ||
+        first === "node_modules" ||
+        first === ".git"
+      ) {
+        continue;
+      }
+      // Only cast portraits from Media travel to the phone.
+      if (first === "media" && lower !== "media" && !lower.startsWith("media/characters")) {
         continue;
       }
       files.push(...(await walk(workspace, entry.path)));
@@ -61,7 +73,7 @@ export function desktopLocalStore(workspace: string): LocalStore {
       for (const relative of files) {
         const absolute = joinWorkspace(workspace, relative);
         try {
-          if (isAudioPath(relative)) {
+          if (isBinaryPath(relative)) {
             const doc = await readBinary(absolute);
             const data = base64ToBytes(doc.dataBase64);
             out.push({
@@ -89,13 +101,13 @@ export function desktopLocalStore(workspace: string): LocalStore {
 
     async read(path: string): Promise<Uint8Array> {
       const absolute = joinWorkspace(workspace, path);
-      if (isAudioPath(path)) return base64ToBytes((await readBinary(absolute)).dataBase64);
+      if (isBinaryPath(path)) return base64ToBytes((await readBinary(absolute)).dataBase64);
       return utf8Encode((await readText(absolute)).content);
     },
 
     async write(path: string, data: Uint8Array): Promise<void> {
       const absolute = joinWorkspace(workspace, path);
-      if (isAudioPath(path)) {
+      if (isBinaryPath(path)) {
         const base64 = bytesToBase64(data);
         const current = await readBinary(absolute)
           .then((doc) => doc.mtimeMs)
@@ -129,7 +141,7 @@ export function desktopLocalStore(workspace: string): LocalStore {
     async writeConflict(path: string, data: Uint8Array): Promise<string> {
       const normalized = normalizeRelativePath(path);
       const relative = `.novelroot/conflicts/${normalized}`;
-      if (isAudioPath(normalized)) {
+      if (isBinaryPath(normalized)) {
         await writeNewBinary(joinWorkspace(workspace, relative), bytesToBase64(data));
       } else {
         await writeNewText(joinWorkspace(workspace, relative), utf8Decode(data));
