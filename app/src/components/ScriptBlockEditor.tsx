@@ -127,6 +127,11 @@ export function ScriptBlockEditor({
   };
   const [focusIndex, setFocusIndex] = useState<number | null>(null);
   const [speakerMenu, setSpeakerMenu] = useState<number | null>(null);
+  // While typing a speaker we keep the raw text locally: committing an empty
+  // value would serialize the default "Personaje" and fight the user.
+  const [speakerDraft, setSpeakerDraft] = useState<{ index: number; value: string } | null>(
+    null,
+  );
   const [insertMenu, setInsertMenu] = useState<number | null>(null);
   const [mediaPicker, setMediaPicker] = useState<{ index: number; type: "background" | "sound" } | null>(null);
   const [dragFrom, setDragFrom] = useState<number | null>(null);
@@ -508,11 +513,30 @@ export function ScriptBlockEditor({
                             data-editable
                             aria-label={t.editor.blocks.speaker}
                             list="script-speakers"
-                            value={block.speaker}
-                            placeholder={t.editor.blocks.speakerPlaceholder}
-                            onChange={(event) =>
-                              updateDialogue(index, block, { speaker: event.target.value })
+                            value={
+                              speakerDraft?.index === index
+                                ? speakerDraft.value
+                                : block.speaker
                             }
+                            placeholder={t.editor.blocks.speakerPlaceholder}
+                            onFocus={() => setSpeakerMenu(index)}
+                            onChange={(event) => {
+                              const value = event.target.value;
+                              setSpeakerDraft({ index, value });
+                              if (value.trim()) {
+                                updateDialogue(index, block, { speaker: value });
+                              }
+                            }}
+                            onBlur={() => {
+                              const value =
+                                speakerDraft?.index === index
+                                  ? speakerDraft.value
+                                  : block.speaker;
+                              setSpeakerDraft(null);
+                              if (value.trim() && value !== block.speaker) {
+                                updateDialogue(index, block, { speaker: value });
+                              }
+                            }}
                           />
                           <button
                             type="button"
