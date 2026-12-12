@@ -388,7 +388,6 @@ enum Inner {
 }
 
 struct Session {
-    fingerprint: String,
     inner: Inner,
 }
 
@@ -563,12 +562,7 @@ fn new_session(config: &FtpRemoteConfig) -> Result<Session, String> {
     if config.user.trim().is_empty() {
         return Err("Configurá el usuario FTP.".into());
     }
-    let fingerprint = format!(
-        "{}:{}:{}:{}:{}",
-        config.host, config.port, config.user, config.secure, config.root
-    );
     Ok(Session {
-        fingerprint,
         inner: connect(config)?,
     })
 }
