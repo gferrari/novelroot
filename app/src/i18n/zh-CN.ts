@@ -483,6 +483,7 @@ export const zhCN: Dictionary = {
     noDrafts: "还没有草稿",
     noDraftsBody: "从“结构”创建场景及其剧本。",
     emptyChapter: "本章没有草稿。",
+    continueReading: "继续阅读",
     back: "返回剧本",
   },
   scriptPrint: {

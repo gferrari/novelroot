@@ -493,6 +493,7 @@ export const en: Dictionary = {
     noDrafts: "No drafts yet",
     noDraftsBody: "Create scenes and their scripts from Structure.",
     emptyChapter: "No drafts in this chapter.",
+    continueReading: "Continue reading",
     back: "Back to scripts",
   },
   scriptPrint: {

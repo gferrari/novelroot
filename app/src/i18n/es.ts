@@ -505,6 +505,7 @@ export const es = {
     noDrafts: "Todavía no hay borradores",
     noDraftsBody: "Creá escenas y sus guiones desde Estructura.",
     emptyChapter: "Sin borradores en este capítulo.",
+    continueReading: "Continuar leyendo",
     back: "Volver a guiones",
   },
   scriptPrint: {

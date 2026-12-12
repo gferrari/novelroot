@@ -24,6 +24,7 @@ import {
 import { leaveEditableMode } from "./lib/editorMode";
 import { writeMcpSession } from "./lib/mcp";
 import { defaultWorkspace, isDesktop, openWorkspace, projectIdentity } from "./lib/tauri";
+import { saveLastReading } from "./lib/lastReading";
 import { loadScriptPrintDocument } from "./lib/scriptPrintData";
 import { scenePathForScript } from "./lib/scriptTitle";
 import type { ScriptPrintDocument } from "../../core/src/scriptPrint.ts";
@@ -399,12 +400,15 @@ function NovelRootApp() {
       setScriptFlowOpen(false);
       // Keep the current view underneath: the editor is an overlay, so closing it
       // returns to the exact scene/character/document that was open.
+      if (workspace && scenePathForScript(path)) {
+        saveLastReading(localStorage, workspace, path);
+      }
       setOpenPath(path);
       setOpenLine(line ?? null);
       setSourceMode(line ? "source" : scenePathForScript(path) ? "read" : "edit");
       setCursor({ line: 1, col: 1 });
     },
-    [leaveSettings, prepareNavigation],
+    [leaveSettings, prepareNavigation, workspace],
   );
 
   const changeSourceMode = useCallback(async (next: "read" | "edit" | "source" | "map") => {
@@ -523,6 +527,13 @@ function NovelRootApp() {
         if (!openPath) return;
         event.preventDefault();
         if (!readingScript) void editor.save();
+        return;
+      }
+
+      // Reload every list from disk (e.g. after an agent changed files).
+      if (event.key.toLowerCase() === "r") {
+        event.preventDefault();
+        window.dispatchEvent(new CustomEvent("novelroot:workspace-changed"));
         return;
       }
 

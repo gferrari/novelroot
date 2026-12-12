@@ -1,5 +1,15 @@
-import { useCallback, useEffect, useRef, useState } from "react";
-import { ChevronDown, ChevronRight, FileDown, FileText, GitBranch, Loader2, Volume2 } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  BookOpen,
+  ChevronDown,
+  ChevronRight,
+  FileDown,
+  FileText,
+  GitBranch,
+  Loader2,
+  Volume2,
+  X,
+} from "lucide-react";
 import { EmptyState } from "../components/EmptyState";
 import { useI18n } from "../i18n/useI18n";
 import { useBackendErrorFormatter } from "../hooks/useBackendError";
@@ -11,6 +21,7 @@ import {
   writeCollapsedChapters,
 } from "../lib/chapterOpenState";
 import { documentTitle } from "../lib/frontmatter";
+import { clearLastReading, readLastReading } from "../lib/lastReading";
 import { parseScript } from "../lib/scriptBlocks";
 import { parseScriptForReading } from "../lib/scriptReader";
 import { buildScriptList, countScriptWords, type ScriptListData } from "../lib/scriptList";
@@ -51,6 +62,24 @@ export function ScriptListView({
   const [error, setError] = useState<string | null>(null);
   const [revision, setRevision] = useState(0);
   useWorkspaceRefresh(useCallback(() => setRevision((value) => value + 1), []));
+  const [lastReading, setLastReading] = useState(() =>
+    readLastReading(localStorage, workspace),
+  );
+
+  useEffect(() => {
+    setLastReading(readLastReading(localStorage, workspace));
+  }, [workspace]);
+
+  // Where the author stopped reading, resolved against the current drafts.
+  const resume = useMemo(() => {
+    if (!data || !lastReading) return null;
+    const key = (value: string) => value.replace(/\\/g, "/").toLowerCase();
+    for (const chapter of data.chapters) {
+      const row = chapter.rows.find((entry) => key(entry.path) === key(lastReading.path));
+      if (row) return { row, chapter: chapter.chapter };
+    }
+    return null;
+  }, [data, lastReading]);
   const storageKey = chapterOpenStorageKey(workspace, "script");
   const [collapsedChapters, setCollapsedChapters] = useState<Set<string>>(() =>
     readCollapsedChapters(localStorage, chapterOpenStorageKey(workspace, "script")),
@@ -248,6 +277,37 @@ export function ScriptListView({
           </div>
 
           <p className="script-list__hint">{t.scriptList.hint}</p>
+
+          {resume && (
+            <div className="reading-resume">
+              <button
+                type="button"
+                className="reading-resume__open"
+                onClick={() => onOpen(resume.row.path)}
+              >
+                <BookOpen size={16} />
+                <span className="reading-resume__text">
+                  <small>
+                    {t.scriptList.continueReading}
+                    {resume.chapter !== "sin" ? ` · ${t.map.chapter} ${resume.chapter}` : ""}
+                  </small>
+                  <strong>{resume.row.title}</strong>
+                </span>
+                <ChevronRight size={15} />
+              </button>
+              <button
+                type="button"
+                className="reading-resume__dismiss"
+                aria-label={t.common.close}
+                onClick={() => {
+                  clearLastReading(localStorage, workspace);
+                  setLastReading(null);
+                }}
+              >
+                <X size={13} />
+              </button>
+            </div>
+          )}
 
           {ttsProgress && (
             <div className="tts-batch" role="status">
