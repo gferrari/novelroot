@@ -399,6 +399,9 @@ export const es = {
     staleNote: "El guion cambió desde que se generó este audio.",
     aliasWho: "¿Quién habla?",
     aliasDefault: "Voz por defecto",
+    incognito: "También habla como ???",
+    incognitoHint:
+      "Si hay uno solo, el lector usa su voz para los hablantes ocultos. Si hay varios, elegís por escena.",
     lines: (count: number) => `${count} ${count === 1 ? "línea" : "líneas"}`,
     batchProgress: (done: number, total: number) => `${done} de ${total} escenas`,
     batchDone: (count: number, failed: number) =>

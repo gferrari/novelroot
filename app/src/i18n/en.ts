@@ -393,6 +393,9 @@ export const en: Dictionary = {
     staleNote: "The script changed after this audio was generated.",
     aliasWho: "Who speaks?",
     aliasDefault: "Default voice",
+    incognito: "Also speaks as ???",
+    incognitoHint:
+      "With only one, the reader uses their voice for hidden speakers. With several, you pick per scene.",
     lines: (count: number) => `${count} ${count === 1 ? "line" : "lines"}`,
     batchProgress: (done: number, total: number) => `${done} of ${total} scenes`,
     batchDone: (count: number, failed: number) =>

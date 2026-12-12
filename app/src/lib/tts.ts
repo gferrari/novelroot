@@ -34,6 +34,8 @@ export type TtsConfig = {
   characterVoices: Record<string, string>;
   /** Scene id -> speaker label ("???") -> character id. */
   sceneSpeakerAliases: Record<string, Record<string, string>>;
+  /** Characters that may also speak as "???". */
+  incognitoCharacters: string[];
 };
 
 export type TtsStatus = {
@@ -90,6 +92,7 @@ export function emptyTtsConfig(): TtsConfig {
     narratorVoice: "",
     characterVoices: {},
     sceneSpeakerAliases: {},
+    incognitoCharacters: [],
   };
 }
 

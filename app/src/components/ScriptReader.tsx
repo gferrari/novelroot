@@ -291,8 +291,20 @@ export function ScriptReader({
     for (const [label, characterId] of Object.entries(aliases)) {
       merged[normalizeSpeakerName(label)] = characterId;
     }
+    // One declared mystery character resolves every "???" on its own; with
+    // several, the per-scene picker below decides.
+    const incognito = ttsConfig?.incognitoCharacters ?? [];
+    if (incognito.length === 1) {
+      for (const block of blocks) {
+        if (block.type !== "dialogue") continue;
+        const key = normalizeSpeakerName(block.speaker);
+        if (block.speaker.trim() && key.startsWith("???") && !merged[key]) {
+          merged[key] = incognito[0];
+        }
+      }
+    }
     return merged;
-  }, [characterIdByName, currentSceneId, ttsConfig]);
+  }, [blocks, characterIdByName, currentSceneId, ttsConfig]);
 
   const unresolvedSpeakers = useMemo(() => {
     const names = new Set<string>();
