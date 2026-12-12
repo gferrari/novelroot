@@ -236,6 +236,20 @@ export function findAnchorMatches(
   return result;
 }
 
+const BLOCK_TAGS = new Set([
+  "P", "DIV", "H1", "H2", "H3", "H4", "H5", "H6", "LI", "BLOCKQUOTE", "PRE",
+  "SECTION", "ARTICLE", "BR",
+]);
+
+/** textContent joins paragraphs without separators; keep block line breaks. */
+function blockAwareText(node: Node): string {
+  if (node.nodeType === Node.TEXT_NODE) return node.textContent ?? "";
+  if (node.nodeType !== Node.ELEMENT_NODE) return "";
+  const element = node as Element;
+  const inner = [...element.childNodes].map(blockAwareText).join("");
+  return BLOCK_TAGS.has(element.tagName) ? `${inner}\n` : inner;
+}
+
 /**
  * Text of a selection without speaker labels (`<strong>`), so a whole
  * dialogue line anchors to the spoken text rather than "Name: text".
@@ -246,8 +260,8 @@ export function selectionTextWithoutSpeakers(range: Range, fallback: string): st
     const container = document.createElement("div");
     container.appendChild(fragment);
     for (const strong of container.querySelectorAll("strong")) strong.remove();
-    const text = container.textContent ?? "";
-    return text.trim() ? text : fallback;
+    const text = blockAwareText(container).trim();
+    return text ? text : fallback;
   } catch {
     return fallback;
   }
