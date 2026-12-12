@@ -17,6 +17,7 @@ import { EntityReadView } from "../components/forms/EntityReadView";
 import { EntityAlerts, EntityHeader } from "../components/forms/EntityHeader";
 import { EntityForm, SelectField, TextField } from "../components/forms/Field";
 import { useEntity } from "../hooks/useEntity";
+import { useWorkspaceRefresh } from "../hooks/useWorkspaceRefresh";
 import { useMediaLibrary } from "../hooks/useMediaLibrary";
 import { useI18n } from "../i18n/useI18n";
 import { shouldFlushEditorBlur } from "../lib/editorBlur";
@@ -84,6 +85,7 @@ export function LocationsView({
   useEffect(() => {
     void refresh();
   }, [refresh]);
+  useWorkspaceRefresh(refresh);
 
   const selected = locations.find((location) => location.id === selectedId) ?? null;
   const locationPath = selected ? `${workspace}/locations/${selected.id}.md` : null;

@@ -3,6 +3,7 @@ import { ChevronDown, ChevronRight, FileDown, FileText, GitBranch, Loader2, Volu
 import { EmptyState } from "../components/EmptyState";
 import { useI18n } from "../i18n/useI18n";
 import { useBackendErrorFormatter } from "../hooks/useBackendError";
+import { useWorkspaceRefresh } from "../hooks/useWorkspaceRefresh";
 import {
   chapterOpenStorageKey,
   readCollapsedChapters,
@@ -48,6 +49,8 @@ export function ScriptListView({
   const [data, setData] = useState<ScriptListData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [revision, setRevision] = useState(0);
+  useWorkspaceRefresh(useCallback(() => setRevision((value) => value + 1), []));
   const storageKey = chapterOpenStorageKey(workspace, "script");
   const [collapsedChapters, setCollapsedChapters] = useState<Set<string>>(() =>
     readCollapsedChapters(localStorage, chapterOpenStorageKey(workspace, "script")),
@@ -194,7 +197,7 @@ export function ScriptListView({
     return () => {
       cancelled = true;
     };
-  }, [locale, t, workspace]);
+  }, [locale, revision, t, workspace]);
 
   return (
     <section className="view">

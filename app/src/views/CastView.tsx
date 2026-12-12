@@ -18,6 +18,7 @@ import { EntityReadView } from "../components/forms/EntityReadView";
 import { EntityAlerts, EntityHeader } from "../components/forms/EntityHeader";
 import { EntityForm, SelectField, TextField } from "../components/forms/Field";
 import { useEntity } from "../hooks/useEntity";
+import { useWorkspaceRefresh } from "../hooks/useWorkspaceRefresh";
 import { useI18n } from "../i18n/useI18n";
 import { shouldFlushEditorBlur } from "../lib/editorBlur";
 import { assignEntityMediaReference } from "../lib/entityMediaReference";
@@ -102,6 +103,7 @@ export function CastView({
   useEffect(() => {
     void refresh();
   }, [refresh]);
+  useWorkspaceRefresh(refresh);
 
   const selected = characters.find((character) => character.id === selectedId) ?? null;
   const characterPath = selected ? `${workspace}/cast/${selected.id}.md` : null;

@@ -4,6 +4,7 @@ import { useConfirm } from "../components/ConfirmProvider";
 import { EmptyState } from "../components/EmptyState";
 import { TextField } from "../components/forms/Field";
 import { useBackendErrorFormatter } from "../hooks/useBackendError";
+import { useWorkspaceRefresh } from "../hooks/useWorkspaceRefresh";
 import { useI18n } from "../i18n/useI18n";
 import { documentTitle } from "../lib/frontmatter";
 import { slugify, uniqueId } from "../lib/schema/document";
@@ -78,6 +79,7 @@ export function DocumentsView({ workspace, onOpenSource, resetSignal }: Document
   useEffect(() => {
     void refresh();
   }, [refresh]);
+  useWorkspaceRefresh(refresh);
 
   useEffect(() => {
     if (resetSignal === 0) return;

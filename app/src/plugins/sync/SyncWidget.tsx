@@ -30,6 +30,7 @@ import {
 } from "../../lib/sync";
 import type { SyncProgress } from "../../lib/sync/engine";
 import type { SyncReport } from "../../lib/sync/types";
+import { notifyWorkspaceChanged } from "../../lib/tauri";
 import { loadWorkspaceName } from "../../lib/workspaceInfo";
 import { slugify } from "../../../../core/src/document.ts";
 
@@ -174,6 +175,8 @@ export function SyncWidget({ workspace }: PluginWidgetProps) {
       );
       setConfig(result.config);
       setReport(result.report);
+      // The sync wrote files behind the open views: let them reload.
+      notifyWorkspaceChanged();
       setRemoteManifestStatus({
         exists: true,
         fileCount: Object.keys(result.manifest.files).length,

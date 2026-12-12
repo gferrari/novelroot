@@ -24,6 +24,7 @@ import { EntityAlerts, EntityHeader } from "../components/forms/EntityHeader";
 import { EntityForm, SelectField, TextField } from "../components/forms/Field";
 import { useEntity } from "../hooks/useEntity";
 import { useBackendErrorFormatter } from "../hooks/useBackendError";
+import { useWorkspaceRefresh } from "../hooks/useWorkspaceRefresh";
 import { useI18n } from "../i18n/useI18n";
 import { shouldFlushEditorBlur } from "../lib/editorBlur";
 import { slugify, uniqueId } from "../lib/schema/document";
@@ -102,6 +103,7 @@ export function NotesView({ workspace, active, onOpenSource, resetSignal }: Note
   useEffect(() => {
     void refresh();
   }, [refresh]);
+  useWorkspaceRefresh(refresh);
 
   const selectedNote = notes.find((note) => note.id === selectedNoteId) ?? null;
   const notePath = selectedNote ? `${workspace}/notes/${selectedNote.id}.md` : null;

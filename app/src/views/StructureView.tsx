@@ -24,6 +24,7 @@ import { EntityReadView } from "../components/forms/EntityReadView";
 import { EntityAlerts, EntityHeader } from "../components/forms/EntityHeader";
 import { EntityForm, SelectField, TextField } from "../components/forms/Field";
 import { useEntity } from "../hooks/useEntity";
+import { useWorkspaceRefresh } from "../hooks/useWorkspaceRefresh";
 import { useScriptMapData } from "../hooks/useScriptMapData";
 import { useI18n } from "../i18n/useI18n";
 import { shouldFlushEditorBlur } from "../lib/editorBlur";
@@ -148,6 +149,7 @@ export function StructureView({
   useEffect(() => {
     void refresh();
   }, [refresh]);
+  useWorkspaceRefresh(refresh);
 
   const selected = scenes.find((scene) => scene.id === selectedId) ?? null;
   const scenePath = selected ? `${workspace}/structure/${selected.id}.md` : null;
