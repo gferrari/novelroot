@@ -738,6 +738,7 @@ export const en: Dictionary = {
       unknownHint: "This content is not recognized; it is preserved as-is and never rewritten.",
       speaker: "Character",
       speakerPlaceholder: "Choose or type a character",
+      mysteryWho: "Who is it?",
       backgroundPlaceholder: "Choose or type a background",
       soundPlaceholder: "sound id",
       transitionPlaceholder: "transition",

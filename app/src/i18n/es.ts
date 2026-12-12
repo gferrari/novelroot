@@ -750,6 +750,7 @@ export const es = {
       unknownHint: "Este contenido no se reconoce; se conserva tal cual y no se reescribe.",
       speaker: "Personaje",
       speakerPlaceholder: "Elegí o escribí un personaje",
+      mysteryWho: "¿Quién es?",
       backgroundPlaceholder: "Elegí o escribí un fondo",
       soundPlaceholder: "id del sonido",
       transitionPlaceholder: "transición",

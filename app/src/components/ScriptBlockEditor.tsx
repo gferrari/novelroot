@@ -17,6 +17,9 @@ import { MediaPicker } from "./MediaPicker";
 import type { ScriptCatalogs } from "../hooks/useScriptCatalogs";
 import { useI18n } from "../i18n/useI18n";
 import { mediaReferenceValue } from "../lib/media";
+import { listEntities } from "../lib/schema/entity";
+import { useWorkspaceSchemas } from "../lib/schema/WorkspaceSchemaProvider";
+import { ttsConfigLoad, ttsConfigSave, type TtsConfig } from "../lib/tts";
 import {
   createScriptBlock,
   insertScriptBlock,
@@ -39,6 +42,8 @@ import {
 
 type ScriptBlockEditorProps = {
   workspace: string;
+  /** Scene id, to resolve hidden speakers ("???") for this scene. */
+  sceneId?: string;
   content: string;
   onChange: (value: string) => void;
   characterColors: Readonly<Record<string, string>>;
@@ -66,6 +71,7 @@ function StageIcon({ type }: { type: ScriptStageBlock["type"] }) {
 
 export function ScriptBlockEditor({
   workspace,
+  sceneId = "",
   content,
   onChange,
   characterColors,
@@ -73,7 +79,52 @@ export function ScriptBlockEditor({
 }: ScriptBlockEditorProps) {
   const { t } = useI18n();
   const confirm = useConfirm();
+  const { character: characterSchema } = useWorkspaceSchemas();
   const document = useMemo(() => parseScript(content), [content]);
+  const [ttsConfig, setTtsConfig] = useState<TtsConfig | null>(null);
+  const [cast, setCast] = useState<{ id: string; title: string }[]>([]);
+
+  useEffect(() => {
+    let cancelled = false;
+    void Promise.all([
+      ttsConfigLoad(workspace),
+      listEntities(`${workspace}/cast`, characterSchema).catch(() => []),
+    ])
+      .then(([config, characters]) => {
+        if (cancelled) return;
+        setTtsConfig(config);
+        setCast(characters.map((entry) => ({ id: entry.id, title: entry.title })));
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [characterSchema, workspace]);
+
+  const mysteryAlias = (label: string): string => {
+    const stored = ttsConfig?.sceneSpeakerAliases?.[sceneId]?.[label.trim()] ?? "";
+    if (stored) return stored;
+    const incognito = ttsConfig?.incognitoCharacters ?? [];
+    return incognito.length === 1 ? incognito[0] : "";
+  };
+
+  const assignMystery = async (label: string, characterId: string) => {
+    if (!ttsConfig || !sceneId) return;
+    const sceneSpeakerAliases = { ...(ttsConfig.sceneSpeakerAliases ?? {}) };
+    const forScene = { ...(sceneSpeakerAliases[sceneId] ?? {}) };
+    if (characterId) forScene[label.trim()] = characterId;
+    else delete forScene[label.trim()];
+    if (Object.keys(forScene).length > 0) sceneSpeakerAliases[sceneId] = forScene;
+    else delete sceneSpeakerAliases[sceneId];
+    const next = { ...ttsConfig, sceneSpeakerAliases };
+    const previous = ttsConfig;
+    setTtsConfig(next);
+    try {
+      setTtsConfig(await ttsConfigSave(workspace, next));
+    } catch {
+      setTtsConfig(previous);
+    }
+  };
   const [focusIndex, setFocusIndex] = useState<number | null>(null);
   const [speakerMenu, setSpeakerMenu] = useState<number | null>(null);
   const [insertMenu, setInsertMenu] = useState<number | null>(null);
@@ -496,6 +547,24 @@ export function ScriptBlockEditor({
                             </div>
                           )}
                         </div>
+                        {block.speaker.trim().startsWith("???") && cast.length > 0 && (
+                          <div className="block__mystery">
+                            <span>{t.editor.blocks.mysteryWho}</span>
+                            <select
+                              value={mysteryAlias(block.speaker)}
+                              onChange={(event) =>
+                                void assignMystery(block.speaker, event.target.value)
+                              }
+                            >
+                              <option value="">{t.tts.aliasDefault}</option>
+                              {cast.map((entry) => (
+                                <option key={entry.id} value={entry.id}>
+                                  {entry.title}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+                        )}
                         <input
                           className="block__text"
                           value={block.text}

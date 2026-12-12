@@ -724,6 +724,7 @@ export const zhCN: Dictionary = {
       unknownHint: "此内容无法识别；我们会原样保留，绝不重写。",
       speaker: "角色",
       speakerPlaceholder: "选择或输入角色",
+      mysteryWho: "是谁？",
       backgroundPlaceholder: "选择或输入背景",
       soundPlaceholder: "声音 id",
       transitionPlaceholder: "转场",

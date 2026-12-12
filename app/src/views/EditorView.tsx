@@ -367,6 +367,7 @@ export function EditorView({
               <div className="script-workbench__main">
                 <ScriptBlockEditor
                   workspace={workspace}
+                  sceneId={sceneId}
                   content={editor.content}
                   onChange={changeContent}
                   characterColors={characterColors}
