@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 use std::io::Cursor;
 use std::net::ToSocketAddrs;
 use std::path::{Path, PathBuf};
-use std::sync::{Mutex, OnceLock};
+use std::sync::{Condvar, Mutex, OnceLock};
 use std::time::Duration;
 use suppaftp::native_tls::TlsConnector;
 use suppaftp::{FtpStream, NativeTlsConnector, NativeTlsFtpStream};
@@ -573,42 +573,144 @@ fn new_session(config: &FtpRemoteConfig) -> Result<Session, String> {
     })
 }
 
-static SESSION: OnceLock<Mutex<Option<Session>>> = OnceLock::new();
+/// Several control connections so independent file transfers can overlap;
+/// the engine sends up to this many commands at once.
+const FTP_POOL_SIZE: usize = 4;
 
-fn session_slot() -> &'static Mutex<Option<Session>> {
-    SESSION.get_or_init(|| Mutex::new(None))
+struct SessionPool {
+    fingerprint: String,
+    idle: Vec<Session>,
+    live: usize,
 }
 
-fn ensure_session(config: &FtpRemoteConfig) -> Result<(), String> {
-    let mut slot = session_slot().lock().map_err(|_| "Sesión FTP bloqueada.".to_string())?;
-    let fingerprint = format!(
+static POOL: OnceLock<(Mutex<SessionPool>, Condvar)> = OnceLock::new();
+
+fn pool() -> &'static (Mutex<SessionPool>, Condvar) {
+    POOL.get_or_init(|| {
+        (
+            Mutex::new(SessionPool {
+                fingerprint: String::new(),
+                idle: Vec::new(),
+                live: 0,
+            }),
+            Condvar::new(),
+        )
+    })
+}
+
+fn session_fingerprint(config: &FtpRemoteConfig) -> String {
+    format!(
         "{}:{}:{}:{}:{}",
         config.host, config.port, config.user, config.secure, config.root
-    );
-    if slot.as_ref().is_some_and(|session| session.fingerprint == fingerprint) {
-        return Ok(());
-    }
-    *slot = Some(new_session(config)?);
-    Ok(())
+    )
 }
 
-fn close_session() {
-    if let Ok(mut slot) = session_slot().lock() {
-        if let Some(mut session) = slot.take() {
-            with_ftp!(session, ftp, {
-                let _ = ftp.x_cd("/");
-                let _ = ftp.quit();
-            });
+fn retire(mut session: Session) {
+    with_ftp!(session, ftp, {
+        let _ = ftp.x_cd("/");
+        let _ = ftp.quit();
+    });
+}
+
+/// Takes an idle connection or opens one, waiting while the pool is full.
+fn checkout(config: &FtpRemoteConfig) -> Result<Session, String> {
+    let (lock, ready) = pool();
+    let mut state = lock.lock().map_err(|_| "Sesión FTP bloqueada.".to_string())?;
+    let fingerprint = session_fingerprint(config);
+    if state.fingerprint != fingerprint {
+        for session in state.idle.drain(..) {
+            retire(session);
+        }
+        state.fingerprint = fingerprint;
+    }
+    loop {
+        if let Some(session) = state.idle.pop() {
+            return Ok(session);
+        }
+        if state.live < FTP_POOL_SIZE {
+            state.live += 1;
+            drop(state);
+            match new_session(config) {
+                Ok(session) => return Ok(session),
+                Err(error) => {
+                    if let Ok(mut state) = lock.lock() {
+                        state.live = state.live.saturating_sub(1);
+                        ready.notify_one();
+                    }
+                    return Err(error);
+                }
+            }
+        }
+        state = ready.wait(state).map_err(|_| "Sesión FTP bloqueada.".to_string())?;
+    }
+}
+
+fn release(session: Session, reusable: bool) {
+    let (lock, ready) = pool();
+    if let Ok(mut state) = lock.lock() {
+        if reusable {
+            state.idle.push(session);
+            ready.notify_one();
+        } else {
+            state.live = state.live.saturating_sub(1);
+            retire(session);
+            ready.notify_one();
         }
     }
 }
 
+/// A checked-out connection returned to the pool (or discarded) on drop.
+struct Lease {
+    session: Option<Session>,
+    reusable: bool,
+}
+
+impl Drop for Lease {
+    fn drop(&mut self) {
+        if let Some(session) = self.session.take() {
+            release(session, self.reusable);
+        }
+    }
+}
+
+/// Runs one command on a pooled connection. A failed command discards its
+/// connection instead of returning a possibly desynced session.
+fn with_session<T>(
+    config: &FtpRemoteConfig,
+    work: impl FnOnce(&mut Session) -> Result<T, String>,
+) -> Result<T, String> {
+    let mut lease = Lease {
+        session: Some(checkout(config)?),
+        reusable: true,
+    };
+    let session = lease.session.as_mut().ok_or("Sin sesión FTP.")?;
+    match work(session) {
+        Ok(value) => Ok(value),
+        Err(error) => {
+            lease.reusable = false;
+            Err(error)
+        }
+    }
+}
+
+fn close_pool() {
+    let (lock, ready) = pool();
+    if let Ok(mut state) = lock.lock() {
+        for session in state.idle.drain(..) {
+            retire(session);
+        }
+        state.live = 0;
+        state.fingerprint.clear();
+        ready.notify_all();
+    }
+}
+
 fn sync_ftp_open_blocking(config: FtpRemoteConfig) -> Result<(), String> {
-    ensure_session(&config)
+    with_session(&config, |_| Ok(()))
 }
 
 fn sync_ftp_close_blocking() -> Result<(), String> {
-    close_session();
+    close_pool();
     Ok(())
 }
 
@@ -648,32 +750,29 @@ fn sync_ftp_probe_blocking(config: FtpRemoteConfig) -> Result<Vec<ProbeCheck>, S
 }
 
 fn sync_ftp_stat_blocking(config: FtpRemoteConfig, path: String) -> Result<Option<RemoteEntry>, String> {
-    ensure_session(&config)?;
-    let mut slot = session_slot().lock().map_err(|_| "Sesión FTP bloqueada.".to_string())?;
-    let session = slot.as_mut().ok_or("Sin sesión FTP.")?;
-    let target = normalize_path(&path);
-    let result = with_ftp!(session, ftp, {
-        let size = ftp.x_size(&target);
-        match size {
-            Ok(size) => Some(RemoteEntry {
-                path: target.clone(),
-                name: target.rsplit('/').next().unwrap_or(&target).to_string(),
-                is_dir: false,
-                size,
-                mtime_ms: ftp.x_mdtm(&target).ok(),
-            }),
-            Err(_) => None,
-        }
-    });
-    Ok(result)
+    with_session(&config, |session| {
+        let target = normalize_path(&path);
+        Ok(with_ftp!(session, ftp, {
+            let size = ftp.x_size(&target);
+            match size {
+                Ok(size) => Some(RemoteEntry {
+                    path: target.clone(),
+                    name: target.rsplit('/').next().unwrap_or(&target).to_string(),
+                    is_dir: false,
+                    size,
+                    mtime_ms: ftp.x_mdtm(&target).ok(),
+                }),
+                Err(_) => None,
+            }
+        }))
+    })
 }
 
 fn sync_ftp_read_blocking(config: FtpRemoteConfig, path: String) -> Result<String, String> {
-    ensure_session(&config)?;
-    let mut slot = session_slot().lock().map_err(|_| "Sesión FTP bloqueada.".to_string())?;
-    let session = slot.as_mut().ok_or("Sin sesión FTP.")?;
-    let data = with_ftp!(session, ftp, { ftp.x_retr(&normalize_path(&path)) })?;
-    Ok(STANDARD.encode(data))
+    with_session(&config, |session| {
+        let data = with_ftp!(session, ftp, { ftp.x_retr(&normalize_path(&path)) })?;
+        Ok(STANDARD.encode(data))
+    })
 }
 
 fn sync_ftp_write_blocking(
@@ -684,9 +783,7 @@ fn sync_ftp_write_blocking(
     let data = STANDARD
         .decode(base64)
         .map_err(|error| format!("Base64 inválido: {error}"))?;
-    ensure_session(&config)?;
-    let mut slot = session_slot().lock().map_err(|_| "Sesión FTP bloqueada.".to_string())?;
-    let session = slot.as_mut().ok_or("Sin sesión FTP.")?;
+    with_session(&config, |session| {
     let target = normalize_path(&path);
     let staging = format!("{STAGING}/{}", uuid::Uuid::new_v4());
     with_ftp!(session, ftp, {
@@ -723,33 +820,31 @@ fn sync_ftp_write_blocking(
             mtime_ms: ftp.x_mdtm(&target).ok(),
         })
     })
+    })
 }
 
 fn sync_ftp_remove_blocking(config: FtpRemoteConfig, path: String) -> Result<(), String> {
-    ensure_session(&config)?;
-    let mut slot = session_slot().lock().map_err(|_| "Sesión FTP bloqueada.".to_string())?;
-    let session = slot.as_mut().ok_or("Sin sesión FTP.")?;
-    with_ftp!(session, ftp, { ftp.x_remove(&normalize_path(&path)) })
+    with_session(&config, |session| {
+        with_ftp!(session, ftp, { ftp.x_remove(&normalize_path(&path)) })
+    })
 }
 
 fn sync_ftp_rename_blocking(config: FtpRemoteConfig, from: String, to: String) -> Result<(), String> {
-    ensure_session(&config)?;
-    let mut slot = session_slot().lock().map_err(|_| "Sesión FTP bloqueada.".to_string())?;
-    let session = slot.as_mut().ok_or("Sin sesión FTP.")?;
-    let target = normalize_path(&to);
-    with_ftp!(session, ftp, {
-        ensure_parent(ftp, &target);
-        ftp.x_rename(&normalize_path(&from), &target)
+    with_session(&config, |session| {
+        let target = normalize_path(&to);
+        with_ftp!(session, ftp, {
+            ensure_parent(ftp, &target);
+            ftp.x_rename(&normalize_path(&from), &target)
+        })
     })
 }
 
 fn sync_ftp_mkdir_blocking(config: FtpRemoteConfig, path: String) -> Result<(), String> {
-    ensure_session(&config)?;
-    let mut slot = session_slot().lock().map_err(|_| "Sesión FTP bloqueada.".to_string())?;
-    let session = slot.as_mut().ok_or("Sin sesión FTP.")?;
-    with_ftp!(session, ftp, {
-        let _ = ensure_dirs(ftp, &normalize_path(&path));
-        Ok(())
+    with_session(&config, |session| {
+        with_ftp!(session, ftp, {
+            let _ = ensure_dirs(ftp, &normalize_path(&path));
+            Ok(())
+        })
     })
 }
 
@@ -823,21 +918,19 @@ fn parse_list(lines: &[String], base: &str) -> Vec<RemoteEntry> {
 }
 
 fn sync_ftp_list_blocking(config: FtpRemoteConfig, path: String) -> Result<Vec<RemoteEntry>, String> {
-    ensure_session(&config)?;
-    let mut slot = session_slot().lock().map_err(|_| "Sesión FTP bloqueada.".to_string())?;
-    let session = slot.as_mut().ok_or("Sin sesión FTP.")?;
-    let base = normalize_path(&path);
-    let argument = if base.is_empty() { None } else { Some(base.as_str()) };
-    let entries = with_ftp!(session, ftp, {
-        match ftp.x_mlsd(argument) {
-            Ok(lines) => parse_mlsd(&lines, &base),
-            Err(_) => {
-                let lines = ftp.x_list(argument).map_err(|error| format!("No se pudo listar {base}: {error}"))?;
-                parse_list(&lines, &base)
+    with_session(&config, |session| {
+        let base = normalize_path(&path);
+        let argument = if base.is_empty() { None } else { Some(base.as_str()) };
+        Ok(with_ftp!(session, ftp, {
+            match ftp.x_mlsd(argument) {
+                Ok(lines) => parse_mlsd(&lines, &base),
+                Err(_) => {
+                    let lines = ftp.x_list(argument).map_err(|error| format!("No se pudo listar {base}: {error}"))?;
+                    parse_list(&lines, &base)
+                }
             }
-        }
-    });
-    Ok(entries)
+        }))
+    })
 }
 
 

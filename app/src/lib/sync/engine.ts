@@ -172,6 +172,28 @@ function conflictName(path: string, label: string, now: Date): string {
   return `${path}.${label}.${stamp}`;
 }
 
+/** Independent per-file transfers overlap up to this many at a time. */
+const TRANSFER_CONCURRENCY = 4;
+
+/** Runs independent per-file work with a small fixed concurrency. */
+async function runPool<T>(
+  items: readonly T[],
+  worker: (item: T) => Promise<void>,
+): Promise<void> {
+  let next = 0;
+  const runners = Array.from(
+    { length: Math.min(TRANSFER_CONCURRENCY, items.length) },
+    async () => {
+      while (next < items.length) {
+        const index = next;
+        next += 1;
+        await worker(items[index]);
+      }
+    },
+  );
+  await Promise.all(runners);
+}
+
 export async function syncProject(options: SyncOptions): Promise<SyncResult> {
   const now = options.now ?? (() => new Date());
   const started = now();
@@ -315,28 +337,28 @@ export async function syncProject(options: SyncOptions): Promise<SyncResult> {
     report.operations.push({ path: item.path, action: "upload" });
   };
 
-  for (const item of downloads) {
+  await runPool(downloads, async (item) => {
     try {
       await applyDownload(item, false);
     } catch (error) {
       fail(item, error);
     }
-  }
-  for (const item of conflicts) {
+  });
+  await runPool(conflicts, async (item) => {
     try {
       await applyDownload(item, true);
     } catch (error) {
       fail(item, error);
     }
-  }
-  for (const item of uploads) {
+  });
+  await runPool(uploads, async (item) => {
     try {
       await applyUpload(item);
     } catch (error) {
       fail(item, error);
     }
-  }
-  for (const item of deletesLocal) {
+  });
+  await runPool(deletesLocal, async (item) => {
     try {
       options.onProgress?.({ phase: "delete", path: item.path });
       if (options.dryRun !== true) {
@@ -347,8 +369,8 @@ export async function syncProject(options: SyncOptions): Promise<SyncResult> {
     } catch (error) {
       fail(item, error);
     }
-  }
-  for (const item of deletesRemote) {
+  });
+  await runPool(deletesRemote, async (item) => {
     try {
       options.onProgress?.({ phase: "delete", path: item.path });
       if (options.dryRun !== true) {
@@ -368,13 +390,15 @@ export async function syncProject(options: SyncOptions): Promise<SyncResult> {
     } catch (error) {
       fail(item, error);
     }
-  }
+  });
   for (const item of converged) {
     if (options.dryRun !== true) {
       updateBase(state, item.path, item.local, nextManifest.files[item.path]?.rev ?? 0, now());
     }
   }
 
+  // Parallel transfers finish out of order: keep the report deterministic.
+  report.operations.sort((left, right) => left.path.localeCompare(right.path, "en"));
   state.lastSyncAt = now().toISOString();
 
   if (options.dryRun !== true && report.ok) {
