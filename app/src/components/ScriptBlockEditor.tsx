@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import {
   AlertTriangle,
   ArrowRight,
+  ChevronDown,
   GitBranch,
   GripVertical,
   Image,
@@ -74,6 +75,7 @@ export function ScriptBlockEditor({
   const confirm = useConfirm();
   const document = useMemo(() => parseScript(content), [content]);
   const [focusIndex, setFocusIndex] = useState<number | null>(null);
+  const [speakerMenu, setSpeakerMenu] = useState<number | null>(null);
   const [insertMenu, setInsertMenu] = useState<number | null>(null);
   const [mediaPicker, setMediaPicker] = useState<{ index: number; type: "background" | "sound" } | null>(null);
   const [dragFrom, setDragFrom] = useState<number | null>(null);
@@ -440,6 +442,15 @@ export function ScriptBlockEditor({
                             "--speaker-color":
                               characterColors[block.speaker] ?? "var(--accent)",
                           } as CSSProperties}
+                          onBlur={(event) => {
+                            if (
+                              !event.currentTarget.contains(
+                                event.relatedTarget as Node | null,
+                              )
+                            ) {
+                              setSpeakerMenu(null);
+                            }
+                          }}
                         >
                           <input
                             className="block__speaker-input"
@@ -452,6 +463,38 @@ export function ScriptBlockEditor({
                               updateDialogue(index, block, { speaker: event.target.value })
                             }
                           />
+                          <button
+                            type="button"
+                            className="block__speaker-toggle"
+                            aria-label={t.editor.blocks.speaker}
+                            aria-expanded={speakerMenu === index}
+                            onClick={() =>
+                              setSpeakerMenu(speakerMenu === index ? null : index)
+                            }
+                          >
+                            <ChevronDown size={12} />
+                          </button>
+                          {speakerMenu === index && catalogs.characters.length > 0 && (
+                            <div className="block__speaker-menu" role="listbox">
+                              {catalogs.characters.map((option) => (
+                                <button
+                                  key={option.value}
+                                  type="button"
+                                  role="option"
+                                  aria-selected={block.speaker === option.value}
+                                  className={
+                                    block.speaker === option.value ? "is-active" : undefined
+                                  }
+                                  onClick={() => {
+                                    updateDialogue(index, block, { speaker: option.value });
+                                    setSpeakerMenu(null);
+                                  }}
+                                >
+                                  {option.label}
+                                </button>
+                              ))}
+                            </div>
+                          )}
                         </div>
                         <input
                           className="block__text"
