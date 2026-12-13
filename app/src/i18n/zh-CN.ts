@@ -383,10 +383,7 @@ export const zhCN: Dictionary = {
     regenerate: "重新生成",
     noAudio: "还没有音频。",
     staleNote: "脚本在生成音频后已修改。",
-    aliasWho: "谁在说话？",
-    aliasDefault: "默认声音",
-    incognito: "也会以 ??? 身份说话",
-    incognitoHint: "只有一个时，阅读器会用其声音朗读隐藏说话者；多个时按场景选择。",
+
     lines: (count: number) => `${count} 行`,
     batchProgress: (done: number, total: number) => `${done} / ${total} 个场景`,
     batchDone: (count: number, failed: number) =>
@@ -725,7 +722,7 @@ export const zhCN: Dictionary = {
       unknownHint: "此内容无法识别；我们会原样保留，绝不重写。",
       speaker: "角色",
       speakerPlaceholder: "选择或输入角色",
-      mysteryWho: "是谁？",
+      hideSpeaker: "显示为 ???",
       backgroundPlaceholder: "选择或输入背景",
       soundPlaceholder: "声音 id",
       transitionPlaceholder: "转场",

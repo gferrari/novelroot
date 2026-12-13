@@ -391,11 +391,7 @@ export const en: Dictionary = {
     regenerate: "Regenerate",
     noAudio: "No audio yet.",
     staleNote: "The script changed after this audio was generated.",
-    aliasWho: "Who speaks?",
-    aliasDefault: "Default voice",
-    incognito: "Also speaks as ???",
-    incognitoHint:
-      "With only one, the reader uses their voice for hidden speakers. With several, you pick per scene.",
+
     lines: (count: number) => `${count} ${count === 1 ? "line" : "lines"}`,
     batchProgress: (done: number, total: number) => `${done} of ${total} scenes`,
     batchDone: (count: number, failed: number) =>
@@ -739,7 +735,7 @@ export const en: Dictionary = {
       unknownHint: "This content is not recognized; it is preserved as-is and never rewritten.",
       speaker: "Character",
       speakerPlaceholder: "Choose or type a character",
-      mysteryWho: "Who is it?",
+      hideSpeaker: "Show as ???",
       backgroundPlaceholder: "Choose or type a background",
       soundPlaceholder: "sound id",
       transitionPlaceholder: "transition",

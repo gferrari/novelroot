@@ -52,6 +52,8 @@ import {
   serializeScript,
   scriptBlockSnippet,
   scriptChoices,
+  speakerLabel,
+  splitHiddenSpeaker,
 } from "../src/scriptBlocks.ts";
 import {
   buildRouteLanes,
@@ -567,6 +569,18 @@ test("WriteQueue serializes a normalized path and recovers after an error", asyn
 
   await assert.rejects(enqueueWrite("same.md", async () => { throw new Error("failed"); }));
   assert.equal(await enqueueWrite("same.md", async () => "next"), "next");
+});
+
+test("a hidden speaker keeps the real character", () => {
+  assert.deepEqual(splitHiddenSpeaker("Lyra réplica (???)"), {
+    name: "Lyra réplica",
+    hidden: true,
+  });
+  assert.deepEqual(splitHiddenSpeaker("???"), { name: "???", hidden: false });
+  assert.deepEqual(splitHiddenSpeaker("Will"), { name: "Will", hidden: false });
+  assert.equal(speakerLabel("Lyra réplica", true), "Lyra réplica (???)");
+  assert.equal(speakerLabel("Lyra réplica", false), "Lyra réplica");
+  assert.equal(speakerLabel("", true), "");
 });
 
 test("MCP activation generates a portable stdio config and copyable prompt", () => {

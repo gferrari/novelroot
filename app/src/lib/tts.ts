@@ -1,4 +1,5 @@
 import type { ScriptReaderBlock } from "./scriptReader";
+import { splitHiddenSpeaker } from "./scriptBlocks";
 import { normalizeSpeakerName } from "./speakerLabels";
 import { mockTts } from "./mock";
 import { isDesktop } from "./tauri";
@@ -32,10 +33,6 @@ export type TtsConfig = {
   narratorVoice: string;
   /** Character id -> catalog voice name. */
   characterVoices: Record<string, string>;
-  /** Scene id -> speaker label ("???") -> character id. */
-  sceneSpeakerAliases: Record<string, Record<string, string>>;
-  /** Characters that may also speak as "???". */
-  incognitoCharacters: string[];
 };
 
 export type TtsStatus = {
@@ -91,8 +88,6 @@ export function emptyTtsConfig(): TtsConfig {
     defaultVoice: "",
     narratorVoice: "",
     characterVoices: {},
-    sceneSpeakerAliases: {},
-    incognitoCharacters: [],
   };
 }
 
@@ -228,7 +223,8 @@ export function ttsSegmentsFromBlocks(
   const push = (speakerName: string, text: string) => {
     const clean = text.trim();
     if (!clean) return;
-    const name = speakerName.trim();
+    // "Lyra réplica (???)" is Lyra: the marker only hides the name on screen.
+    const name = splitHiddenSpeaker(speakerName).name;
     // A named speaker without a sheet ("???") must not fall back to the
     // narration voice: the pseudo id keeps it as a character-like speaker.
     const speaker = name

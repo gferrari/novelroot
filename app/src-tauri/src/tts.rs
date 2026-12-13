@@ -50,14 +50,6 @@ pub struct TtsConfig {
     /// Character id -> catalog voice name.
     #[serde(default)]
     pub character_voices: BTreeMap<String, String>,
-    /// Scene id -> speaker label ("???") -> character id, for voices that are
-    /// only revealed later in the story.
-    #[serde(default)]
-    pub scene_speaker_aliases: BTreeMap<String, BTreeMap<String, String>>,
-    /// Characters that may also speak as "???"; with exactly one, the reader
-    /// resolves hidden speakers to it without asking.
-    #[serde(default)]
-    pub incognito_characters: Vec<String>,
 }
 
 impl Default for TtsConfig {
@@ -71,8 +63,6 @@ impl Default for TtsConfig {
             default_voice: String::new(),
             narrator_voice: String::new(),
             character_voices: BTreeMap::new(),
-            scene_speaker_aliases: BTreeMap::new(),
-            incognito_characters: Vec::new(),
         }
     }
 }

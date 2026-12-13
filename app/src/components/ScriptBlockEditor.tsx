@@ -17,9 +17,6 @@ import { MediaPicker } from "./MediaPicker";
 import type { ScriptCatalogs } from "../hooks/useScriptCatalogs";
 import { useI18n } from "../i18n/useI18n";
 import { mediaReferenceValue } from "../lib/media";
-import { listEntities } from "../lib/schema/entity";
-import { useWorkspaceSchemas } from "../lib/schema/WorkspaceSchemaProvider";
-import { ttsConfigLoad, ttsConfigSave, type TtsConfig } from "../lib/tts";
 import {
   createScriptBlock,
   insertScriptBlock,
@@ -28,6 +25,8 @@ import {
   removeScriptBlock,
   serializeScript,
   SCRIPT_DEFAULT_TEXTS,
+  speakerLabel,
+  splitHiddenSpeaker,
   type ScriptBlock,
   type ScriptBlockType,
   type ScriptChoiceBlock,
@@ -42,8 +41,6 @@ import {
 
 type ScriptBlockEditorProps = {
   workspace: string;
-  /** Scene id, to resolve hidden speakers ("???") for this scene. */
-  sceneId?: string;
   content: string;
   onChange: (value: string) => void;
   characterColors: Readonly<Record<string, string>>;
@@ -71,7 +68,6 @@ function StageIcon({ type }: { type: ScriptStageBlock["type"] }) {
 
 export function ScriptBlockEditor({
   workspace,
-  sceneId = "",
   content,
   onChange,
   characterColors,
@@ -79,52 +75,7 @@ export function ScriptBlockEditor({
 }: ScriptBlockEditorProps) {
   const { t } = useI18n();
   const confirm = useConfirm();
-  const { character: characterSchema } = useWorkspaceSchemas();
   const document = useMemo(() => parseScript(content), [content]);
-  const [ttsConfig, setTtsConfig] = useState<TtsConfig | null>(null);
-  const [cast, setCast] = useState<{ id: string; title: string }[]>([]);
-
-  useEffect(() => {
-    let cancelled = false;
-    void Promise.all([
-      ttsConfigLoad(workspace),
-      listEntities(`${workspace}/cast`, characterSchema).catch(() => []),
-    ])
-      .then(([config, characters]) => {
-        if (cancelled) return;
-        setTtsConfig(config);
-        setCast(characters.map((entry) => ({ id: entry.id, title: entry.title })));
-      })
-      .catch(() => undefined);
-    return () => {
-      cancelled = true;
-    };
-  }, [characterSchema, workspace]);
-
-  const mysteryAlias = (label: string): string => {
-    const stored = ttsConfig?.sceneSpeakerAliases?.[sceneId]?.[label.trim()] ?? "";
-    if (stored) return stored;
-    const incognito = ttsConfig?.incognitoCharacters ?? [];
-    return incognito.length === 1 ? incognito[0] : "";
-  };
-
-  const assignMystery = async (label: string, characterId: string) => {
-    if (!ttsConfig || !sceneId) return;
-    const sceneSpeakerAliases = { ...(ttsConfig.sceneSpeakerAliases ?? {}) };
-    const forScene = { ...(sceneSpeakerAliases[sceneId] ?? {}) };
-    if (characterId) forScene[label.trim()] = characterId;
-    else delete forScene[label.trim()];
-    if (Object.keys(forScene).length > 0) sceneSpeakerAliases[sceneId] = forScene;
-    else delete sceneSpeakerAliases[sceneId];
-    const next = { ...ttsConfig, sceneSpeakerAliases };
-    const previous = ttsConfig;
-    setTtsConfig(next);
-    try {
-      setTtsConfig(await ttsConfigSave(workspace, next));
-    } catch {
-      setTtsConfig(previous);
-    }
-  };
   const [focusIndex, setFocusIndex] = useState<number | null>(null);
   const [speakerMenu, setSpeakerMenu] = useState<number | null>(null);
   // While typing a speaker we keep the raw text locally: committing an empty
@@ -516,28 +467,53 @@ export function ScriptBlockEditor({
                             value={
                               speakerDraft?.index === index
                                 ? speakerDraft.value
-                                : block.speaker
+                                : splitHiddenSpeaker(block.speaker).name
                             }
                             placeholder={t.editor.blocks.speakerPlaceholder}
                             onFocus={() => setSpeakerMenu(index)}
                             onChange={(event) => {
                               const value = event.target.value;
+                              const hidden = splitHiddenSpeaker(block.speaker).hidden;
                               setSpeakerDraft({ index, value });
                               if (value.trim()) {
-                                updateDialogue(index, block, { speaker: value });
+                                updateDialogue(index, block, {
+                                  speaker: speakerLabel(value, hidden),
+                                });
                               }
                             }}
                             onBlur={() => {
+                              const current = splitHiddenSpeaker(block.speaker);
                               const value =
                                 speakerDraft?.index === index
                                   ? speakerDraft.value
-                                  : block.speaker;
+                                  : current.name;
                               setSpeakerDraft(null);
-                              if (value.trim() && value !== block.speaker) {
-                                updateDialogue(index, block, { speaker: value });
+                              if (value.trim() && value !== current.name) {
+                                updateDialogue(index, block, {
+                                  speaker: speakerLabel(value, current.hidden),
+                                });
                               }
                             }}
                           />
+                          {splitHiddenSpeaker(block.speaker).name &&
+                            splitHiddenSpeaker(block.speaker).name !== "???" && (
+                              <button
+                                type="button"
+                                className={`block__speaker-mystery${
+                                  splitHiddenSpeaker(block.speaker).hidden ? " is-on" : ""
+                                }`}
+                                aria-pressed={splitHiddenSpeaker(block.speaker).hidden}
+                                title={t.editor.blocks.hideSpeaker}
+                                onClick={() => {
+                                  const identity = splitHiddenSpeaker(block.speaker);
+                                  updateDialogue(index, block, {
+                                    speaker: speakerLabel(identity.name, !identity.hidden),
+                                  });
+                                }}
+                              >
+                                ???
+                              </button>
+                            )}
                           <button
                             type="button"
                             className="block__speaker-toggle"
@@ -556,12 +532,22 @@ export function ScriptBlockEditor({
                                   key={option.value}
                                   type="button"
                                   role="option"
-                                  aria-selected={block.speaker === option.value}
+                                  aria-selected={
+                                    splitHiddenSpeaker(block.speaker).name === option.value
+                                  }
                                   className={
-                                    block.speaker === option.value ? "is-active" : undefined
+                                    splitHiddenSpeaker(block.speaker).name === option.value
+                                      ? "is-active"
+                                      : undefined
                                   }
                                   onClick={() => {
-                                    updateDialogue(index, block, { speaker: option.value });
+                                    const identity = splitHiddenSpeaker(block.speaker);
+                                    // Picking a character for a bare "???" keeps the mystery.
+                                    const hidden =
+                                      identity.hidden || identity.name === "???";
+                                    updateDialogue(index, block, {
+                                      speaker: speakerLabel(option.value, hidden),
+                                    });
                                     setSpeakerMenu(null);
                                   }}
                                 >
@@ -571,24 +557,6 @@ export function ScriptBlockEditor({
                             </div>
                           )}
                         </div>
-                        {block.speaker.trim().startsWith("???") && cast.length > 0 && (
-                          <div className="block__mystery">
-                            <span>{t.editor.blocks.mysteryWho}</span>
-                            <select
-                              value={mysteryAlias(block.speaker)}
-                              onChange={(event) =>
-                                void assignMystery(block.speaker, event.target.value)
-                              }
-                            >
-                              <option value="">{t.tts.aliasDefault}</option>
-                              {cast.map((entry) => (
-                                <option key={entry.id} value={entry.id}>
-                                  {entry.title}
-                                </option>
-                              ))}
-                            </select>
-                          </div>
-                        )}
                         <input
                           className="block__text"
                           value={block.text}

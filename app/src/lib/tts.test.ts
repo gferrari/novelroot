@@ -59,6 +59,16 @@ describe("ttsSegmentsFromBlocks", () => {
     ]);
   });
 
+  it("resolves a hidden speaker to the real character", () => {
+    const segments = ttsSegmentsFromBlocks(
+      [{ type: "dialogue", speaker: "Lyra réplica (???)", text: "Hola." }],
+      { "lyra réplica": "lyra-replica" },
+    );
+    expect(segments).toEqual([
+      { speaker: "lyra-replica", speakerName: "Lyra réplica", text: "Hola." },
+    ]);
+  });
+
   it("skips empty text", () => {
     expect(
       ttsSegmentsFromBlocks([{ type: "narration", text: "   " }], {}),

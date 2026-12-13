@@ -102,14 +102,7 @@ export function TtsVoiceField({
     await save({ ...config, characterVoices });
   };
 
-  const incognito = config.incognitoCharacters ?? [];
-  const speaksAsMystery = incognito.includes(characterId);
-  const toggleMystery = async () => {
-    const incognitoCharacters = speaksAsMystery
-      ? incognito.filter((id) => id !== characterId)
-      : [...incognito, characterId];
-    await save({ ...config, incognitoCharacters });
-  };
+
 
   return (
     <section className="tts-voice">
@@ -132,15 +125,6 @@ export function TtsVoiceField({
         }
         sampleFor={() => t.tts.testPhrase(characterName || characterId)}
       />
-      <label className="tts-voice__mystery">
-        <input
-          type="checkbox"
-          checked={speaksAsMystery}
-          onChange={() => void toggleMystery()}
-        />
-        <span>{t.tts.incognito}</span>
-      </label>
-      <p className="tts-voice__hint">{t.tts.incognitoHint}</p>
       {error && <p className="tts-voice__error">{error}</p>}
     </section>
   );

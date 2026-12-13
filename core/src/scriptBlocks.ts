@@ -95,6 +95,28 @@ export type ScriptDocument = {
   trailing: string[];
 };
 
+/** Marker that hides a speaker's name in the reader while the file keeps the
+ * real character. `**Lyra réplica (???):**` reads as "???" but speaks as Lyra. */
+export const HIDDEN_SPEAKER_MARKER = "(???)";
+
+/** Splits "Lyra réplica (???)" into the real name and the hidden flag. */
+export function splitHiddenSpeaker(speaker: string): { name: string; hidden: boolean } {
+  const trimmed = speaker.trim();
+  if (!trimmed.toLowerCase().endsWith(HIDDEN_SPEAKER_MARKER)) {
+    return { name: trimmed, hidden: false };
+  }
+  return {
+    name: trimmed.slice(0, -HIDDEN_SPEAKER_MARKER.length).trim(),
+    hidden: true,
+  };
+}
+
+/** Writes the marker only when there is a real name to keep. */
+export function speakerLabel(name: string, hidden: boolean): string {
+  const clean = name.trim();
+  return hidden && clean ? `${clean} ${HIDDEN_SPEAKER_MARKER}` : clean;
+}
+
 const DIALOGUE_LINE = /^\*\*([^*]+):\*\*\s*(.*)$/;
 const TAGGED_LINE = /^>\s*\[([A-Za-z0-9_-]+)\]\s*(.*)$/;
 const OPTION_LINE = /^>\s*\[option\]\s*(.*)$/i;

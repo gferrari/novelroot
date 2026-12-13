@@ -1,7 +1,10 @@
 export {
   createScriptBlock,
+  HIDDEN_SPEAKER_MARKER,
   insertScriptBlock,
   SCRIPT_DEFAULT_TEXTS,
+  speakerLabel,
+  splitHiddenSpeaker,
   moveScriptBlock,
   parseScript,
   removeScriptBlock,

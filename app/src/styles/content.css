@@ -2192,7 +2192,9 @@
   padding: 8px 14px;
   background: color-mix(in srgb, var(--bg-elevated) 88%, transparent);
   border: 1px solid var(--border-strong);
-  border-radius: var(--radius-full);
+  /* Rounded card, not a full pill: when the bar wraps the ends must not eat
+     into the second row. */
+  border-radius: 18px;
   box-shadow: 0 10px 24px rgba(0, 0, 0, 0.24);
   backdrop-filter: blur(10px);
 }
@@ -3562,22 +3564,21 @@ textarea.block__text {
   font-weight: 700;
 }
 
-.block__mystery {
-  display: flex;
-  gap: 6px;
-  align-items: center;
-  font-size: calc(10.5px * var(--font-scale));
-  color: var(--text-muted);
+.block__speaker-mystery {
+  flex: 0 0 auto;
+  padding: 1px 6px;
+  font-family: var(--font-mono);
+  font-size: calc(9.5px * var(--font-scale));
+  color: var(--text-faint);
+  background: transparent;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-full);
 }
 
-.block__mystery select {
-  height: 24px;
-  max-width: 190px;
-  font-size: calc(11px * var(--font-scale));
-  color: var(--text);
-  background: var(--bg);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
+.block__speaker-mystery.is-on {
+  color: var(--warning);
+  background: color-mix(in srgb, var(--warning) 14%, transparent);
+  border-color: color-mix(in srgb, var(--warning) 45%, var(--border));
 }
 
 .block__choice {
