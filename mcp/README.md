@@ -156,6 +156,11 @@ El cliente debe soportar transporte stdio. No uses una URL ni un puerto.
 - `edit_markdown`: aplica parches a guiones y documentos (`append`, `replace_text`,
   `replace_lines`, `full`) sin reenviar todo el archivo. `replace_text` inserta el texto nuevo
   literalmente, sin interpretar `$&`, `$1`, ``$` ``, `$'` ni `$$`.
+- `sync_status`: calcula el plan de sincronización (subidas, bajadas, conflictos, borrados) sin
+  escribir nada. Pasa por la app abierta a través del buzón `.novelroot/mcp`.
+- `sync_project`: ejecuta la sincronización real de la app con las mismas reglas y lápidas que su
+  botón. Si tarda, devuelve `pending` con un id.
+- `sync_result`: consulta el resultado de un pedido por id.
 - `archive_entity`: mueve la entidad a `_archivo/<timestamp>/<ruta-relativa>`. Nunca la borra.
   Una escena archiva su ficha y su guion juntos (la respuesta trae `script.from/to`), y
   `restore_archive` devuelve los dos: busca el guion en el mismo stamp y, si no, en cualquier
