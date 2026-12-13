@@ -211,15 +211,43 @@ export function ScriptReader({
   const autoPlayNext = useRef(false);
 
   // After "follow" moves to the next scene, play its audio when it arrives.
+  // The pending flag survives a remount via sessionStorage and we retry on
+  // canplay because play() before the media is ready can fail.
   useEffect(() => {
-    if (!autoPlayNext.current || !ttsAudio) return;
+    if (!ttsAudio) return;
+    let pending = autoPlayNext.current;
+    if (!pending) {
+      try {
+        const at = Number(sessionStorage.getItem("novelroot.audio-autoplay") ?? 0);
+        pending = Number.isFinite(at) && at > 0 && Date.now() - at < 30_000;
+      } catch {
+        pending = false;
+      }
+    }
+    if (!pending) return;
     autoPlayNext.current = false;
-    void ttsAudioRef.current?.play().catch(() => undefined);
+    try {
+      sessionStorage.removeItem("novelroot.audio-autoplay");
+    } catch {
+      // Presentation state only.
+    }
+    const audio = ttsAudioRef.current;
+    if (!audio) return;
+    const attempt = () => {
+      void audio.play().catch(() => undefined);
+    };
+    if (audio.readyState >= 2) attempt();
+    else audio.addEventListener("canplay", attempt, { once: true });
   }, [ttsAudio]);
 
   const onAudioEnded = () => {
     if (!followAudio || !neighbors.next || !onOpenScript) return;
     autoPlayNext.current = true;
+    try {
+      sessionStorage.setItem("novelroot.audio-autoplay", String(Date.now()));
+    } catch {
+      // Presentation state only.
+    }
     onOpenScript(neighbors.next.id);
   };
 
