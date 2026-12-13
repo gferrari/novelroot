@@ -72,11 +72,21 @@ export type DesktopSyncResult = {
   manifest: SyncManifest;
 };
 
+let syncInFlight = false;
+
+/** True while a sync (app button or MCP request) is running. */
+export function isSyncInFlight(): boolean {
+  return syncInFlight;
+}
+
 export async function runDesktopSync(
   workspace: string,
   onProgress?: (progress: SyncProgress) => void,
   dryRun = false,
 ): Promise<DesktopSyncResult> {
+  if (syncInFlight) throw new Error("Ya hay una sincronización en curso.");
+  syncInFlight = true;
+  try {
   let config = await loadSyncConfig(workspace);
   if (!config.remote.host.trim()) throw new Error("Configurá el servidor FTP.");
   if (!config.remote.root.trim()) throw new Error("Configurá la carpeta remota.");
@@ -124,7 +134,8 @@ export async function runDesktopSync(
     });
 
     let nextConfig = config;
-    if (result.report.ok) {
+    // A dry run must not touch the local state or the saved config.
+    if (!dryRun && result.report.ok) {
       await writeWorkspaceText(workspace, `${LOCAL_SYNC_DIR}/state.json`, serializeState(result.state));
       config = {
         ...config,
@@ -146,6 +157,9 @@ export async function runDesktopSync(
     };
   } finally {
     await ftpClose().catch(() => undefined);
+  }
+  } finally {
+    syncInFlight = false;
   }
 }
 

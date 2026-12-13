@@ -132,6 +132,9 @@ describe("MCP stdio read-only", () => {
       "save_entity",
       "search_project",
       "simulate_script",
+      "sync_project",
+      "sync_result",
+      "sync_status",
       "validate_project",
     ]);
   });

@@ -398,4 +398,41 @@ describe("MCP save and archive", () => {
     expect(recovered.data.kind).toBe("saved");
     expect(await read("structure/retry.md")).toContain("recuperado");
   });
+
+  it("delega el sync en la app abierta por el buzón", async () => {
+    const inbox = path.join(root, ".novelroot/mcp/inbox");
+    const outbox = path.join(root, ".novelroot/mcp/outbox");
+    await fs.mkdir(outbox, { recursive: true });
+    let handled = 0;
+    // Stands in for the open app: answers each inbox command once.
+    const timer = setInterval(() => {
+      void (async () => {
+        const names = await fs.readdir(inbox).catch(() => [] as string[]);
+        for (const name of names) {
+          if (!name.endsWith(".json")) continue;
+          const file = path.join(inbox, name);
+          const raw = await fs.readFile(file, "utf8").catch(() => null);
+          if (!raw) continue;
+          const command = JSON.parse(raw) as { id: string; command: string; state?: string };
+          if (command.state) continue;
+          handled += 1;
+          await fs.writeFile(
+            path.join(outbox, `${command.id}.json`),
+            JSON.stringify({ id: command.id, state: "done", command: command.command, ok: true }),
+            "utf8",
+          );
+          await fs.writeFile(file, JSON.stringify({ ...command, state: "done" }), "utf8");
+        }
+      })();
+    }, 100);
+    try {
+      const status = await callOk("sync_status", {});
+      expect(status.data).toMatchObject({ state: "done", command: "sync_status", ok: true });
+      const result = await callOk("sync_result", { id: status.data.id });
+      expect(result.data).toMatchObject({ state: "done" });
+      expect(handled).toBeGreaterThan(0);
+    } finally {
+      clearInterval(timer);
+    }
+  });
 });

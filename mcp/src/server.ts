@@ -1,6 +1,7 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { ENTITY_KINDS } from "../../core/src/schema/index.ts";
+import { AppCommandBridge } from "./bridge.ts";
 import { NodeWorkspaceFileSystem } from "./filesystem.ts";
 import { errorResult, toolResult } from "./results.ts";
 import { WorkspaceService } from "./workspace.ts";
@@ -30,6 +31,7 @@ const INSTRUCTIONS = `NovelRoot MCP: operá el Markdown del proyecto de forma in
 - Creá escenas con create_entity; no inventes pares de archivos a mano. Para una escena que ya existe pero no tiene guion, usá create_script.
 - El workspace usa bible/, structure/, script/, cast/, style/, locations/, documents/, notes/ y media/. locations/ es el catálogo de lugares.
 - Media se administra desde NovelRoot. Los fondos de escena/lugar guardan ids bg_*, los retratos guardan rutas media/characters/... y [sound] guarda el id del audio. La metadata vive en media/index.json y los binarios en media/. No edites media/index.json ni binarios con las tools de Markdown; Media queda fuera de list_workspace, search_project y validate_project.
+- Para sincronizar con el servidor FTP usá sync_status (sólo calcula el plan, sin escribir) o sync_project (aplica). Requieren NovelRoot abierto: el pedido pasa por la app, que es la que habla con el FTP. Si devuelve state pending con un id, consultá sync_result más tarde.
 - No sobrescribas sin autorización, no borres entidades y no toques source/.`;
 
 export function createMcpServer(fs: NodeWorkspaceFileSystem): McpServer {
@@ -38,6 +40,7 @@ export function createMcpServer(fs: NodeWorkspaceFileSystem): McpServer {
     { instructions: INSTRUCTIONS },
   );
   const workspace = new WorkspaceService(fs);
+  const bridge = new AppCommandBridge(fs);
   const readOnly = { readOnlyHint: true } as const;
 
   server.registerTool("list_workspace", {
@@ -339,6 +342,36 @@ export function createMcpServer(fs: NodeWorkspaceFileSystem): McpServer {
     annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false },
   }, async ({ type, id, path }) => {
     try { return toolResult(await workspace.archiveEntity({ type, id, path })); }
+    catch (error) { return errorResult(error); }
+  });
+
+  server.registerTool("sync_status", {
+    title: "Estado de sincronización",
+    description: "Calcula el plan de sync (subidas, bajadas, conflictos, borrados) sin escribir nada. Requiere NovelRoot abierto.",
+    inputSchema: {},
+    annotations: readOnly,
+  }, async () => {
+    try { return toolResult(await bridge.request("sync_status", 90_000)); }
+    catch (error) { return errorResult(error); }
+  });
+
+  server.registerTool("sync_project", {
+    title: "Sincronizar proyecto",
+    description: "Sincroniza el proyecto con el FTP configurado en la app, con las mismas reglas y lápidas que el botón de NovelRoot. Si devuelve pending con un id, consultá sync_result. Requiere NovelRoot abierto.",
+    inputSchema: {},
+    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true },
+  }, async () => {
+    try { return toolResult(await bridge.request("sync_project", 60_000)); }
+    catch (error) { return errorResult(error); }
+  });
+
+  server.registerTool("sync_result", {
+    title: "Resultado del sync",
+    description: "Consulta el resultado de un pedido de sync por id (cuando sync_project devolvió pending).",
+    inputSchema: { id: z.string().min(1) },
+    annotations: readOnly,
+  }, async ({ id }) => {
+    try { return toolResult(await bridge.result(id)); }
     catch (error) { return errorResult(error); }
   });
 

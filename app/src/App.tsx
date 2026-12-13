@@ -15,6 +15,7 @@ import { TopBar } from "./components/TopBar";
 import { useFileEditor } from "./hooks/useFileEditor";
 import { useBackendErrorFormatter } from "./hooks/useBackendError";
 import { useWorkspaceCounts } from "./hooks/useWorkspaceCounts";
+import { useMcpCommandBridge } from "./hooks/useMcpCommandBridge";
 import { useI18n } from "./i18n/useI18n";
 import { setActivityWorkspace } from "./lib/activity";
 import {
@@ -65,6 +66,8 @@ function NovelRootApp() {
   const [workspace, setWorkspace] = useState<string | null>(null);
   const [workspaceIdentity, setWorkspaceIdentity] = useState<string | null>(null);
   const { counts } = useWorkspaceCounts(workspace);
+  // Lets the MCP ask the app to run its real sync while both are open.
+  useMcpCommandBridge(workspace);
   const [bootError, setBootError] = useState<string | null>(null);
   const [sidebarOpen, setSidebarOpen] = useState(
     () => localStorage.getItem("novelroot.sidebar") !== "closed",
