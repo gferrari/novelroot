@@ -24,6 +24,7 @@ import { EntityReadView } from "../components/forms/EntityReadView";
 import { EntityAlerts, EntityHeader } from "../components/forms/EntityHeader";
 import { EntityForm, SelectField, TextField } from "../components/forms/Field";
 import { useEntity } from "../hooks/useEntity";
+import { useListScrollMemory } from "../hooks/useListScrollMemory";
 import { useWorkspaceRefresh } from "../hooks/useWorkspaceRefresh";
 import { useScriptMapData } from "../hooks/useScriptMapData";
 import { useI18n } from "../i18n/useI18n";
@@ -109,6 +110,10 @@ export function StructureView({
 
   const [mapSceneId, setMapSceneId] = useState<string | null>(null);
   const mapData = useScriptMapData(workspace, viewMode === "map", true);
+  const listScroll = useListScrollMemory(
+    `novelroot.structure.scroll.${encodeURIComponent(workspace.toLowerCase())}`,
+    selectedId === null,
+  );
 
   useEffect(() => {
     setCollapsedChapters(readCollapsedChapters(localStorage, chaptersStorageKey));
@@ -597,7 +602,7 @@ export function StructureView({
 
   return (
     <section className="view" key="structure-overview">
-      <div className="view__scroll">
+      <div className="view__scroll" ref={listScroll.ref} onScroll={listScroll.onScroll}>
         <div className="view__inner view__inner--wide">
           <div className="view__head">
             <div>

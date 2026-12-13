@@ -16,6 +16,7 @@ import {
   Play,
   Sparkles,
   Check,
+  ListVideo,
   Loader2,
   Pencil,
   StickyNote,
@@ -203,6 +204,36 @@ export function ScriptReader({
   const [ttsBusy, setTtsBusy] = useState(false);
   const [ttsError, setTtsError] = useState<string | null>(null);
   const [ttsStale, setTtsStale] = useState(false);
+  const [followAudio, setFollowAudio] = useState(
+    () => localStorage.getItem("novelroot.audio-follow") === "1",
+  );
+  const ttsAudioRef = useRef<HTMLAudioElement>(null);
+  const autoPlayNext = useRef(false);
+
+  // After "follow" moves to the next scene, play its audio when it arrives.
+  useEffect(() => {
+    if (!autoPlayNext.current || !ttsAudio) return;
+    autoPlayNext.current = false;
+    void ttsAudioRef.current?.play().catch(() => undefined);
+  }, [ttsAudio]);
+
+  const onAudioEnded = () => {
+    if (!followAudio || !neighbors.next || !onOpenScript) return;
+    autoPlayNext.current = true;
+    onOpenScript(neighbors.next.id);
+  };
+
+  const toggleFollow = () => {
+    setFollowAudio((current) => {
+      const next = !current;
+      try {
+        localStorage.setItem("novelroot.audio-follow", next ? "1" : "0");
+      } catch {
+        // Presentation preference only.
+      }
+      return next;
+    });
+  };
 
   // Anterior/Siguiente swaps the scene without remounting: restart at the top
   // and drop any selection/sticky belonging to the previous scene.
@@ -788,9 +819,11 @@ export function ScriptReader({
           </span>
           {ttsAudio ? (
             <audio
+              ref={ttsAudioRef}
               className="script-reader__tts-audio"
               controls
               src={ttsAudioUrl(ttsAudio)}
+              onEnded={onAudioEnded}
             />
           ) : (
             <span className="script-reader__tts-empty">{t.tts.noAudio}</span>
@@ -808,6 +841,17 @@ export function ScriptReader({
           >
             {ttsBusy ? <Loader2 size={13} className="spin" /> : <Volume2 size={13} />}
             {ttsBusy ? t.tts.generating : ttsAudio ? t.tts.regenerate : t.tts.generate}
+          </button>
+          <button
+            type="button"
+            className={`btn${followAudio ? " btn--primary" : ""}`}
+            aria-pressed={followAudio}
+            title={t.tts.followHint}
+            onClick={toggleFollow}
+            disabled={!neighbors.next}
+          >
+            <ListVideo size={13} />
+            {t.tts.follow}
           </button>
           {ttsStale && (
             <span className="script-reader__tts-stale">

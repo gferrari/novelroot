@@ -24,6 +24,7 @@ import { EntityAlerts, EntityHeader } from "../components/forms/EntityHeader";
 import { EntityForm, SelectField, TextField } from "../components/forms/Field";
 import { useEntity } from "../hooks/useEntity";
 import { useBackendErrorFormatter } from "../hooks/useBackendError";
+import { useListScrollMemory } from "../hooks/useListScrollMemory";
 import { useWorkspaceRefresh } from "../hooks/useWorkspaceRefresh";
 import { useI18n } from "../i18n/useI18n";
 import { shouldFlushEditorBlur } from "../lib/editorBlur";
@@ -72,6 +73,10 @@ export function NotesView({ workspace, active, onOpenSource, resetSignal }: Note
     readCollapsedChapters(localStorage, chapterOpenStorageKey(workspace, "notes")),
   );
   const [selectedNoteId, setSelectedNoteId] = useState<string | null>(null);
+  const listScroll = useListScrollMemory(
+    `novelroot.notes.scroll.${encodeURIComponent(workspace.toLowerCase())}`,
+    selectedNoteId === null,
+  );
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [creatingNote, setCreatingNote] = useState(false);
@@ -381,7 +386,7 @@ export function NotesView({ workspace, active, onOpenSource, resetSignal }: Note
 
   return (
     <section className="view" key="notes-overview">
-      <div className="view__scroll">
+      <div className="view__scroll" ref={listScroll.ref} onScroll={listScroll.onScroll}>
         <div className="view__inner view__inner--wide">
           <div className="view__head">
             <div>

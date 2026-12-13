@@ -383,6 +383,8 @@ export const zhCN: Dictionary = {
     regenerate: "重新生成",
     noAudio: "还没有音频。",
     staleNote: "脚本在生成音频后已修改。",
+    follow: "续播",
+    followHint: "音频结束后打开下一场景。",
 
     lines: (count: number) => `${count} 行`,
     batchProgress: (done: number, total: number) => `${done} / ${total} 个场景`,

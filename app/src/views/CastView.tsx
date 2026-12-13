@@ -18,6 +18,7 @@ import { EntityReadView } from "../components/forms/EntityReadView";
 import { EntityAlerts, EntityHeader } from "../components/forms/EntityHeader";
 import { EntityForm, SelectField, TextField } from "../components/forms/Field";
 import { useEntity } from "../hooks/useEntity";
+import { useListScrollMemory } from "../hooks/useListScrollMemory";
 import { useWorkspaceRefresh } from "../hooks/useWorkspaceRefresh";
 import { useI18n } from "../i18n/useI18n";
 import { shouldFlushEditorBlur } from "../lib/editorBlur";
@@ -73,6 +74,10 @@ export function CastView({
 
   const [characters, setCharacters] = useState<EntitySummary[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const listScroll = useListScrollMemory(
+    `novelroot.cast.scroll.${encodeURIComponent(workspace.toLowerCase())}`,
+    selectedId === null,
+  );
   const [editing, setEditing] = useState(false);
   const [panel, setPanel] = useState<Panel>("sheet");
   const [loading, setLoading] = useState(true);
@@ -606,7 +611,7 @@ export function CastView({
 
   return (
     <section className="view" key="cast-overview">
-      <div className="view__scroll">
+      <div className="view__scroll" ref={listScroll.ref} onScroll={listScroll.onScroll}>
         <div className="view__inner view__inner--wide">
           <div className="view__head">
             <div>

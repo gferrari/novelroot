@@ -397,6 +397,8 @@ export const es = {
     regenerate: "Regenerar",
     noAudio: "Sin audio todavía.",
     staleNote: "El guion cambió desde que se generó este audio.",
+    follow: "Seguir",
+    followHint: "Al terminar el audio, abrir la próxima escena.",
 
     lines: (count: number) => `${count} ${count === 1 ? "línea" : "líneas"}`,
     batchProgress: (done: number, total: number) => `${done} de ${total} escenas`,

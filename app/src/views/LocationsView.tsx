@@ -17,6 +17,7 @@ import { EntityReadView } from "../components/forms/EntityReadView";
 import { EntityAlerts, EntityHeader } from "../components/forms/EntityHeader";
 import { EntityForm, SelectField, TextField } from "../components/forms/Field";
 import { useEntity } from "../hooks/useEntity";
+import { useListScrollMemory } from "../hooks/useListScrollMemory";
 import { useWorkspaceRefresh } from "../hooks/useWorkspaceRefresh";
 import { useMediaLibrary } from "../hooks/useMediaLibrary";
 import { useI18n } from "../i18n/useI18n";
@@ -58,6 +59,10 @@ export function LocationsView({
 
   const [locations, setLocations] = useState<EntitySummary[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const listScroll = useListScrollMemory(
+    `novelroot.locations.scroll.${encodeURIComponent(workspace.toLowerCase())}`,
+    selectedId === null,
+  );
   const [editing, setEditing] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -403,7 +408,7 @@ export function LocationsView({
 
   return (
     <section className="view" key="locations-overview">
-      <div className="view__scroll">
+      <div className="view__scroll" ref={listScroll.ref} onScroll={listScroll.onScroll}>
         <div className="view__inner view__inner--wide">
           <div className="view__head">
             <div>
