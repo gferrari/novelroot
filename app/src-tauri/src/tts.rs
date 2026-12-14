@@ -390,15 +390,47 @@ fn run_ptts(config: &TtsConfig, voice: &str, text: &str, out: &Path) -> Result<(
         use std::os::windows::process::CommandExt;
         command.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
     }
-    let output = command
-        .output()
+    // Bounded wait: a wedged ptts must not freeze the whole batch forever.
+    const TIMEOUT: std::time::Duration = std::time::Duration::from_secs(180);
+    command.stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::piped());
+    let mut child = command
+        .spawn()
         .map_err(|error| crate::app_error_with_cause("ttsStartFailed", "No se pudo iniciar el motor de voz.", error))?;
-    if !output.status.success() || !out.is_file() {
+    let started = std::time::Instant::now();
+    let status = loop {
+        match child.try_wait() {
+            Ok(Some(status)) => break status,
+            Ok(None) if started.elapsed() < TIMEOUT => {
+                std::thread::sleep(std::time::Duration::from_millis(100));
+            }
+            Ok(None) => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return Err(crate::app_error(
+                    "ttsTimeout",
+                    "El motor de voz no respondió a tiempo; se canceló esa línea.",
+                ));
+            }
+            Err(error) => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return Err(crate::app_error_with_cause(
+                    "ttsFailed",
+                    "No se pudo esperar al motor de voz.",
+                    error,
+                ));
+            }
+        }
+    };
+    let output = child
+        .wait_with_output()
+        .map_err(|error| crate::app_error_with_cause("ttsFailed", "No se pudo leer la salida del motor de voz.", error))?;
+    if !status.success() || !out.is_file() {
         let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
         return Err(crate::app_error_with_cause(
             "ttsFailed",
             "El motor de voz no generó el audio.",
-            if stderr.is_empty() { output.status.to_string() } else { stderr },
+            if stderr.is_empty() { status.to_string() } else { stderr },
         ));
     }
     Ok(())
