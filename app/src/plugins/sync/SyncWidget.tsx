@@ -3,6 +3,7 @@ import {
   Check,
   Cloud,
   CloudOff,
+  Download,
   KeyRound,
   Loader2,
   RefreshCw,
@@ -16,6 +17,8 @@ import { useI18n } from "../../i18n/useI18n";
 import type { PluginWidgetProps } from "../types";
 import {
   checkRemoteManifest,
+  downloadRemoteProject,
+  listRemoteProjects,
   loadSyncConfig,
   probeDesktopSync,
   runDesktopSync,
@@ -26,11 +29,12 @@ import {
   saveSyncConfig,
   type ProbeCheck,
   type RemoteManifestStatus,
+  type RemoteProject,
   type SyncConfigFile,
 } from "../../lib/sync";
 import type { SyncProgress } from "../../lib/sync/engine";
 import type { SyncReport } from "../../lib/sync/types";
-import { notifyWorkspaceChanged } from "../../lib/tauri";
+import { notifyWorkspaceChanged, pickWorkspaceFolder } from "../../lib/tauri";
 import { loadWorkspaceName } from "../../lib/workspaceInfo";
 import { slugify } from "../../../../core/src/document.ts";
 
@@ -41,11 +45,13 @@ export function SyncWidget({ workspace }: PluginWidgetProps) {
   const [projectName, setProjectName] = useState("");
   const [password, setPassword] = useState("");
   const [hasSecret, setHasSecret] = useState(false);
-  const [busy, setBusy] = useState<"none" | "saving" | "testing" | "syncing" | "dry">("none");
+  const [busy, setBusy] = useState<"none" | "saving" | "testing" | "syncing" | "dry" | "listing" | "downloading">("none");
   const [progress, setProgress] = useState("");
   const [liveOps, setLiveOps] = useState<string[]>([]);
   const [checks, setChecks] = useState<ProbeCheck[] | null>(null);
   const [remoteManifestStatus, setRemoteManifestStatus] = useState<RemoteManifestStatus | null>(null);
+  const [remoteProjects, setRemoteProjects] = useState<RemoteProject[] | null>(null);
+  const [downloadNote, setDownloadNote] = useState<string | null>(null);
   const [report, setReport] = useState<SyncReport | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -200,6 +206,52 @@ export function SyncWidget({ workspace }: PluginWidgetProps) {
     }
   }
 
+  async function searchRemoteProjects() {
+    const next = await persist();
+    if (!next) return;
+    setBusy("listing");
+    setError(null);
+    setDownloadNote(null);
+    setRemoteProjects(null);
+    try {
+      setRemoteProjects(await listRemoteProjects(next.remote));
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : String(reason));
+    } finally {
+      setBusy("none");
+    }
+  }
+
+  async function download(project: RemoteProject) {
+    if (!config) return;
+    const parent = await pickWorkspaceFolder(t.plugins.sync.downloadLocation).catch(() => null);
+    if (!parent) return;
+    setBusy("downloading");
+    setError(null);
+    setDownloadNote(null);
+    setReport(null);
+    setLiveOps([]);
+    setProgress(`${t.plugins.sync.downloading} ${project.name}`);
+    try {
+      const result = await downloadRemoteProject(parent, project, config, (event) => {
+        if ("path" in event) {
+          setProgress(`${event.phase}: ${event.path}`);
+          setLiveOps((current) => [...current.slice(-30), `${event.phase}: ${event.path}`]);
+        } else {
+          setProgress(event.message);
+        }
+      });
+      setReport(result.report);
+      setDownloadNote(t.plugins.sync.downloaded(result.workspace));
+      notifyWorkspaceChanged();
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : String(reason));
+    } finally {
+      setBusy("none");
+      setProgress("");
+    }
+  }
+
   async function importNetrc() {
     if (!config) return;
     setError(null);
@@ -264,7 +316,9 @@ export function SyncWidget({ workspace }: PluginWidgetProps) {
                     <span className={`statusbar__dot statusbar__dot--${configured ? "ok" : "dirty"}`} />
                     <strong>{configured ? t.plugins.sync.connected : t.plugins.sync.notConfigured}</strong>
                     {remoteManifestStatus ? (
-                      remoteManifestStatus.exists && remoteManifestStatus.fileCount !== null ? (
+                      remoteManifestStatus.otherProject ? (
+                        <span>{t.plugins.sync.remoteOtherProject(remoteManifestStatus.otherProject)}</span>
+                      ) : remoteManifestStatus.exists && remoteManifestStatus.fileCount !== null ? (
                         <>
                           <span>{t.list.fileCount(remoteManifestStatus.fileCount)}</span>
                           <span>
@@ -373,11 +427,18 @@ export function SyncWidget({ workspace }: PluginWidgetProps) {
                           </div>
                           <small>{hasSecret ? t.plugins.sync.passwordSaved : t.plugins.sync.passwordMissing}</small>
                         </label>
-                        <div className="sync-field sync-field--wide">
+                        <label className="sync-field sync-field--wide">
                           <span>{t.plugins.sync.root}</span>
-                          <div className="sync-auto-folder">{automaticRoot}</div>
+                          <input
+                            className="input"
+                            value={config.remote.root}
+                            placeholder={automaticRoot}
+                            autoCapitalize="none"
+                            autoCorrect="off"
+                            onChange={(event) => updateRemote({ root: event.target.value })}
+                          />
                           <small>{t.plugins.sync.folderAuto}</small>
-                        </div>
+                        </label>
                         <label className="sync-field sync-field--wide">
                           <span>{t.plugins.sync.converter}</span>
                           <input
@@ -394,6 +455,49 @@ export function SyncWidget({ workspace }: PluginWidgetProps) {
                           />
                           <small>{t.plugins.sync.converterHint}</small>
                         </label>
+                      </div>
+
+                      <div className="sync-remote">
+                        <div className="sync-remote__head">
+                          <strong>{t.plugins.sync.remoteProjects}</strong>
+                          <button
+                            type="button"
+                            className="btn"
+                            onClick={() => void searchRemoteProjects()}
+                            disabled={busy !== "none"}
+                          >
+                            {busy === "listing" ? <Loader2 size={13} className="spin" /> : <Cloud size={13} />}
+                            {t.plugins.sync.searchRemote}
+                          </button>
+                        </div>
+                        <small>{t.plugins.sync.remoteProjectsHint}</small>
+                        {remoteProjects === null ? null : remoteProjects.length === 0 ? (
+                          <p className="sync-remote__empty">{t.plugins.sync.noRemoteProjects}</p>
+                        ) : (
+                          remoteProjects.map((project) => (
+                            <div key={project.root} className="sync-remote__row">
+                              <div>
+                                <strong>{project.name}</strong>
+                                <small>
+                                  {project.root} · {t.list.fileCount(project.fileCount)}
+                                </small>
+                              </div>
+                              <button
+                                type="button"
+                                className="btn"
+                                onClick={() => void download(project)}
+                                disabled={busy !== "none"}
+                              >
+                                {busy === "downloading" ? (
+                                  <Loader2 size={13} className="spin" />
+                                ) : (
+                                  <Download size={13} />
+                                )}
+                                {t.plugins.sync.download}
+                              </button>
+                            </div>
+                          ))
+                        )}
                       </div>
 
                       <div className="sync-actions">
@@ -420,7 +524,7 @@ export function SyncWidget({ workspace }: PluginWidgetProps) {
                         </button>
                       </div>
 
-                      {busy === "syncing" || busy === "dry" ? (
+                      {busy === "syncing" || busy === "dry" || busy === "downloading" ? (
                         <>
                           <div className="sync-progress">
                             <div />
@@ -439,6 +543,7 @@ export function SyncWidget({ workspace }: PluginWidgetProps) {
                   )}
 
                   {message ? <p className="sync-note sync-note--ok">{message}</p> : null}
+                  {downloadNote ? <p className="sync-note sync-note--ok">{downloadNote}</p> : null}
                   {error ? (
                     <p className="sync-note sync-note--error" style={{ whiteSpace: "pre-wrap" }}>
                       {error}

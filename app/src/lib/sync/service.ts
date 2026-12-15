@@ -13,8 +13,10 @@ import {
   ftpOpen,
   loadSyncConfig,
   saveSyncConfig,
+  type FtpRemoteConfig,
   type SyncConfigFile,
 } from "./ftpStore";
+import { createProject } from "../tauri";
 
 const DEVICE_KEY = "novelroot.sync.deviceId";
 
@@ -174,6 +176,8 @@ export type RemoteManifestStatus = {
   exists: boolean;
   /** Files in the server manifest; null when there is no manifest to count. */
   fileCount: number | null;
+  /** Project that owns the remote folder when it is not this workspace. */
+  otherProject?: string | null;
 };
 
 /**
@@ -196,10 +200,110 @@ export async function checkRemoteManifest(workspace: string): Promise<RemoteMani
     if (!entry) return { exists: false, fileCount: null };
     const manifest = parseManifest(new TextDecoder().decode(await store.read(MANIFEST_PATH)));
     if (manifest.workspaceId !== config.workspaceId) {
-      return { exists: false, fileCount: null };
+      // Still a project, just not this one: tell the dialog which one it is
+      // instead of pretending the folder is empty.
+      return {
+        exists: true,
+        fileCount: Object.keys(manifest.files).length,
+        otherProject: manifest.workspaceName || manifest.workspaceId,
+      };
     }
     return { exists: true, fileCount: Object.keys(manifest.files).length };
   } finally {
     await ftpClose().catch(() => undefined);
+  }
+}
+
+/** A NovelRoot project found on the FTP server. */
+export type RemoteProject = {
+  /** Folder relative to the FTP home, e.g. `_novelroot/awakewood`. */
+  root: string;
+  workspaceId: string;
+  name: string;
+  fileCount: number;
+  updatedAt: string | null;
+};
+
+/**
+ * Lists the NovelRoot projects under `_novelroot/` on the server. Only folders
+ * with a sync manifest count: that manifest is what makes a project
+ * downloadable.
+ */
+export async function listRemoteProjects(remote: FtpRemoteConfig): Promise<RemoteProject[]> {
+  const home = { ...remote, root: "" };
+  await ftpOpen(home);
+  try {
+    const store = new DesktopFtpStore(home);
+    let entries;
+    try {
+      entries = await store.list("_novelroot");
+    } catch {
+      // The account has no projects yet.
+      return [];
+    }
+    const projects: RemoteProject[] = [];
+    for (const entry of entries) {
+      if (!entry.path.endsWith("/")) continue;
+      const root = entry.path.replace(/\/+$/, "");
+      const manifestPath = `${root}/${MANIFEST_PATH}`;
+      try {
+        if (!(await store.stat(manifestPath))) continue;
+        const manifest = parseManifest(new TextDecoder().decode(await store.read(manifestPath)));
+        projects.push({
+          root,
+          workspaceId: manifest.workspaceId,
+          name: manifest.workspaceName || root.split("/").pop() || root,
+          fileCount: Object.keys(manifest.files).length,
+          updatedAt: manifest.updatedAt || null,
+        });
+      } catch {
+        // A folder without a readable manifest is not a project.
+      }
+    }
+    return projects.sort((left, right) => left.name.localeCompare(right.name));
+  } finally {
+    await ftpClose().catch(() => undefined);
+  }
+}
+
+export type RemoteDownloadResult = {
+  workspace: string;
+  report: SyncReport;
+};
+
+/**
+ * Copies a project listed on the server into a new local folder and syncs it
+ * once, so the first sync is a pure download. The seed files a new workspace
+ * starts with are archived first and restored if the sync fails.
+ */
+export async function downloadRemoteProject(
+  parentDir: string,
+  project: RemoteProject,
+  template: SyncConfigFile,
+  onProgress?: (event: SyncProgress) => void,
+): Promise<RemoteDownloadResult> {
+  const folder = project.root.split("/").pop() || project.workspaceId;
+  const workspace = await createProject(parentDir, folder);
+  const config: SyncConfigFile = {
+    ...template,
+    workspaceId: project.workspaceId,
+    remote: { ...template.remote, root: project.root },
+    lastSyncAt: null,
+  };
+  await saveSyncConfig(workspace, config);
+  // The seed files would conflict with the remote ones on the first sync.
+  const seedFiles = ["novelroot.json", "documents/README.md"];
+  const seeds = await Promise.all(seedFiles.map((path) => readWorkspaceText(workspace, path)));
+  const local = desktopLocalStore(workspace);
+  for (const path of seedFiles) await local.remove(path).catch(() => undefined);
+  try {
+    const result = await runDesktopSync(workspace, onProgress);
+    return { workspace, report: result.report };
+  } catch (reason) {
+    for (const [index, path] of seedFiles.entries()) {
+      const content = seeds[index];
+      if (content !== null) await writeWorkspaceText(workspace, path, content).catch(() => undefined);
+    }
+    throw reason;
   }
 }

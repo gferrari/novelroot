@@ -546,6 +546,80 @@ html[data-motion="off"] .quick-capture-widget {
   font-size: 11px;
 }
 
+/* Projects found on the server: list them, then download one. */
+.sync-remote {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 10px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+}
+
+.sync-remote__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.sync-remote__head strong {
+  font-size: 11.5px;
+}
+
+.sync-remote__head .btn,
+.sync-remote__row .btn {
+  height: 26px;
+  padding: 0 10px;
+  font-size: 10.5px;
+}
+
+.sync-remote > small {
+  color: var(--text-faint);
+  font-family: var(--font-mono);
+  font-size: 9px;
+  overflow-wrap: anywhere;
+}
+
+.sync-remote__empty {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 11px;
+}
+
+.sync-remote__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 8px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+
+.sync-remote__row > div {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+}
+
+.sync-remote__row strong {
+  font-size: 11.5px;
+}
+
+.sync-remote__row small {
+  color: var(--text-faint);
+  font-family: var(--font-mono);
+  font-size: 9px;
+  overflow-wrap: anywhere;
+}
+
+.sync-remote__row .btn {
+  flex: 0 0 auto;
+}
+
 .sync-progress {
   display: flex;
   flex-direction: column;
