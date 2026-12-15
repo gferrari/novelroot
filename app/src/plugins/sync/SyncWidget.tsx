@@ -45,6 +45,7 @@ export function SyncWidget({ workspace }: PluginWidgetProps) {
   const [projectName, setProjectName] = useState("");
   const [password, setPassword] = useState("");
   const [hasSecret, setHasSecret] = useState(false);
+  const [secretFailed, setSecretFailed] = useState(false);
   const [busy, setBusy] = useState<"none" | "saving" | "testing" | "syncing" | "dry" | "listing" | "downloading">("none");
   const [progress, setProgress] = useState("");
   const [liveOps, setLiveOps] = useState<string[]>([]);
@@ -126,6 +127,9 @@ export function SyncWidget({ workspace }: PluginWidgetProps) {
           // The netrc fallback can still provide the password.
         }
         if (!(await secretHas(next.remote.secretRef, next.remote.host))) {
+          // The netrc import only shows up after this failure: for a normal
+          // user the password simply has to be saved again.
+          setSecretFailed(true);
           throw new Error(t.plugins.sync.passwordNotStored);
         }
         setPassword("");
@@ -262,6 +266,7 @@ export function SyncWidget({ workspace }: PluginWidgetProps) {
         return;
       }
       setHasSecret(true);
+      setSecretFailed(false);
       setMessage(t.plugins.sync.netrcOk);
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : String(reason));
@@ -272,6 +277,7 @@ export function SyncWidget({ workspace }: PluginWidgetProps) {
     if (!config) return;
     await secretDelete(config.remote.secretRef);
     setHasSecret(false);
+    setSecretFailed(false);
     setPassword("");
     setMessage(t.plugins.sync.passwordDeleted);
   }
@@ -419,13 +425,19 @@ export function SyncWidget({ workspace }: PluginWidgetProps) {
                               <button type="button" className="sync-link" onClick={() => void forgetPassword()}>
                                 {t.plugins.sync.forget}
                               </button>
-                            ) : (
+                            ) : secretFailed ? (
                               <button type="button" className="sync-link" onClick={() => void importNetrc()}>
-                                netrc
+                                {t.plugins.sync.importNetrc}
                               </button>
-                            )}
+                            ) : null}
                           </div>
-                          <small>{hasSecret ? t.plugins.sync.passwordSaved : t.plugins.sync.passwordMissing}</small>
+                          <small>
+                            {hasSecret
+                              ? t.plugins.sync.passwordSaved
+                              : secretFailed
+                                ? t.plugins.sync.netrcHint
+                                : t.plugins.sync.passwordMissing}
+                          </small>
                         </label>
                         <label className="sync-field sync-field--wide">
                           <span>{t.plugins.sync.root}</span>
