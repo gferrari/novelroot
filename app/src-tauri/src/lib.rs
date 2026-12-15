@@ -1976,7 +1976,7 @@ mod tests {
             .join(MCP_SIDECAR);
 
         let runtime = check_mcp(&sidecar, &workspace).unwrap();
-        assert_eq!(runtime.version, "0.1.0-alpha.2");
+        assert_eq!(runtime.version, "0.1.0-alpha.3");
         assert_eq!(PathBuf::from(&runtime.workspace), workspace);
         assert!(PathBuf::from(&runtime.command).ends_with(MCP_SIDECAR));
     }
@@ -2392,7 +2392,7 @@ fn check_mcp(sidecar: &Path, workspace: &Path) -> Result<McpRuntime, String> {
     Ok(McpRuntime {
         command: normal_absolute(sidecar)?,
         workspace: normal_absolute(workspace)?,
-        version: check["version"].as_str().unwrap_or("0.1.0-alpha.2").to_string(),
+        version: check["version"].as_str().unwrap_or("0.1.0-alpha.3").to_string(),
     })
 }
 

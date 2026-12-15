@@ -1,4 +1,4 @@
-import type { LocalFile, LocalStore } from "./types";
+import type { LocalArchive, LocalFile, LocalStore } from "./types";
 import { isBinaryPath, isSyncablePath, normalizeRelativePath } from "./paths";
 import { base64ToBytes, bytesToBase64, sha256Hex, utf8Encode, utf8Decode } from "./hash";
 import {
@@ -55,6 +55,19 @@ async function walk(workspace: string, directory: string): Promise<string[]> {
   return files;
 }
 
+async function walkFiles(directory: string): Promise<string[]> {
+  const entries = await listDir(directory);
+  const files: string[] = [];
+  for (const entry of entries) {
+    if (entry.isDir) {
+      files.push(...(await walkFiles(entry.path)));
+    } else {
+      files.push(entry.path);
+    }
+  }
+  return files;
+}
+
 async function fileMtime(path: string): Promise<number | null> {
   try {
     return (await readText(path)).mtimeMs;
@@ -94,6 +107,29 @@ export function desktopLocalStore(workspace: string): LocalStore {
           });
         } catch {
           // A file deleted between listing and reading is simply absent.
+        }
+      }
+      return out;
+    },
+
+    async archives(): Promise<LocalArchive[]> {
+      const archiveRoot = joinWorkspace(workspace, "_archivo");
+      let stamps;
+      try {
+        stamps = await listDir(archiveRoot);
+      } catch {
+        return [];
+      }
+      const out: LocalArchive[] = [];
+      for (const stamp of stamps) {
+        if (!stamp.isDir) continue;
+        for (const absolute of await walkFiles(stamp.path)) {
+          const relative = relativeFrom(stamp.path, absolute);
+          if (!relative || !isSyncablePath(relative)) continue;
+          out.push({
+            path: normalizeRelativePath(relative),
+            archivedAtMs: stamp.mtimeMs,
+          });
         }
       }
       return out;

@@ -14,6 +14,8 @@ export function decide(
   base: string | null,
   /** Tombstoned hash from the manifest: this file was deleted on purpose. */
   tombstone: string | null = null,
+  /** A recent local archive proves the active local copy was removed on purpose. */
+  archivedLocally = false,
 ): PlanItem {
   let action: SyncAction;
 
@@ -31,9 +33,10 @@ export function decide(
     }
   } else if (local === null && remote !== null) {
     const shared = isSharedPath(path);
-    if (shared && base !== null && remote === base) {
-      // A shared file deleted locally (a note) propagates to the server; its
-      // tombstone then removes it everywhere.
+    if ((shared || archivedLocally) && base !== null && remote === base) {
+      // A shared file deleted locally (a note) or an explicitly archived
+      // desktop-owned scene/script propagates to the server; its tombstone
+      // then removes it everywhere. Only an untouched remote copy is removed.
       action = "deleteRemote";
     } else {
       // Unknown pair, desktop-owned file or a remote edit after the local
@@ -57,6 +60,7 @@ export function planActions(
   remote: ReadonlyMap<string, string>,
   base: ReadonlyMap<string, string>,
   tombstones: ReadonlyMap<string, string> = new Map(),
+  archivedLocally: ReadonlySet<string> = new Set(),
 ): PlanItem[] {
   const paths = new Set([...local.keys(), ...remote.keys(), ...base.keys()]);
   return [...paths]
@@ -68,6 +72,7 @@ export function planActions(
         remote.get(path) ?? null,
         base.get(path) ?? null,
         tombstones.get(path) ?? null,
+        archivedLocally.has(path),
       ),
     );
 }

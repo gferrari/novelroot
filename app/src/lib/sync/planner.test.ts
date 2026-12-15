@@ -23,6 +23,19 @@ describe("sync planner deletions", () => {
     expect(decide("structure/s.md", null, "B", "B").action).toBe("download");
   });
 
+  it("propagates a recent local archive of a non-shared file", () => {
+    expect(decide("script/c1_12.md", null, "B", "B", null, true).action).toBe("deleteRemote");
+    expect(decide("structure/c1_12.md", null, "B", "B", null, true).action).toBe("deleteRemote");
+  });
+
+  it("preserves a remote copy edited after the local archive", () => {
+    expect(decide("script/c1_12.md", null, "edit", "B", null, true).action).toBe("download");
+  });
+
+  it("does not delete an unknown remote file just because an archive exists", () => {
+    expect(decide("script/c1_12.md", null, "R", null, null, true).action).toBe("download");
+  });
+
   it("restores a remote copy that changed after the local deletion", () => {
     expect(decide("notes/a.md", null, "edit", "B").action).toBe("download");
   });

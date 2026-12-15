@@ -22,8 +22,22 @@ export type LocalFile = {
   mtimeMs: number;
 };
 
+/**
+ * A file the user archived on this device. The active path is gone, but the
+ * archive copy proves the removal was intentional (not a missing file that
+ * should be restored from the remote).
+ */
+export type LocalArchive = {
+  /** Original workspace-relative path before archiving. */
+  path: string;
+  /** When the archive copy was created; compared against the last sync time. */
+  archivedAtMs: number;
+};
+
 export type LocalStore = {
   scan(): Promise<LocalFile[]>;
+  /** Intentional local archives, used to propagate scene/script deletions. */
+  archives?(): Promise<LocalArchive[]>;
   read(path: string): Promise<Uint8Array>;
   write(path: string, data: Uint8Array): Promise<void>;
   remove(path: string): Promise<void>;

@@ -10,6 +10,7 @@ import {
   serializeManifest,
 } from "./manifest.ts";
 import type {
+  LocalArchive,
   LocalFile,
   LocalStore,
   RemoteFile,
@@ -166,6 +167,35 @@ function updateBase(
   else state.base[path] = { sha256, rev, syncedAt: now.toISOString() };
 }
 
+/**
+ * Local archive copies that prove an active file was intentionally archived
+ * after its last sync. Older archive copies are ignored so a later scene with
+ * the same path can still be restored from the remote.
+ */
+export function archivedPathsForSync(
+  archives: readonly LocalArchive[],
+  localPaths: ReadonlySet<string>,
+  base: SyncState["base"],
+): Set<string> {
+  const latest = new Map<string, number>();
+  for (const archive of archives) {
+    const path = normalizeRelativePath(archive.path);
+    if (localPaths.has(path)) continue;
+    const previous = latest.get(path);
+    if (previous === undefined || archive.archivedAtMs > previous) {
+      latest.set(path, archive.archivedAtMs);
+    }
+  }
+  const archived = new Set<string>();
+  for (const [path, archivedAtMs] of latest) {
+    const entry = base[path];
+    if (!entry) continue;
+    const syncedAtMs = Date.parse(entry.syncedAt);
+    if (Number.isFinite(syncedAtMs) && archivedAtMs >= syncedAtMs) archived.add(path);
+  }
+  return archived;
+}
+
 function conflictName(path: string, label: string, now: Date): string {
   const stamp = now
     .toISOString()
@@ -259,9 +289,18 @@ export async function syncProject(options: SyncOptions): Promise<SyncResult> {
   const tombstoneIndex = new Map(
     Object.entries(manifest.tombstones).map(([path, entry]) => [path, entry.lastSha256]),
   );
-  const plan = planActions(localHashes, remoteIndex, baseIndex, tombstoneIndex).filter(
-    (item) => item.action !== "none",
+  const archivedLocally = archivedPathsForSync(
+    options.local.archives ? await options.local.archives() : [],
+    new Set(localIndex.keys()),
+    state.base,
   );
+  const plan = planActions(
+    localHashes,
+    remoteIndex,
+    baseIndex,
+    tombstoneIndex,
+    archivedLocally,
+  ).filter((item) => item.action !== "none");
   const downloads = plan.filter((item) => item.action === "download");
   const uploads = plan.filter((item) => item.action === "upload");
   const conflicts = plan.filter((item) => item.action === "conflict");
@@ -453,12 +492,14 @@ export function planFromIndexes(
   local: ReadonlyMap<string, string>,
   manifest: SyncManifest,
   state: SyncState,
+  archivedLocally: ReadonlySet<string> = new Set(),
 ): PlanItem[] {
   return planActions(
     local,
     new Map(Object.entries(manifest.files).map(([path, file]) => [path, file.sha256])),
     new Map(Object.entries(state.base).map(([path, file]) => [path, file.sha256])),
     new Map(Object.entries(manifest.tombstones).map(([path, entry]) => [path, entry.lastSha256])),
+    archivedLocally,
   ).filter((item) => item.action !== "none");
 }
 
