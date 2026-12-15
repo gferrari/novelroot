@@ -103,7 +103,7 @@ afterAll(async () => {
 
 describe("MCP stdio read-only", () => {
   it("completa el handshake, publica instrucciones estables y expone las tools", async () => {
-    expect(client.getServerVersion()).toEqual({ name: "novelroot", version: "0.1.0-alpha.1" });
+    expect(client.getServerVersion()).toEqual({ name: "novelroot", version: "0.1.0-alpha.2" });
     expect(client.getInstructions()).toContain("ifNoneMatch");
     expect(client.getInstructions()).toContain("sceneOrder");
     expect(client.getInstructions()).toContain("No edites desde memoria");

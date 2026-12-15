@@ -1,6 +1,6 @@
 {
   "name": "@novelroot/mcp",
-  "version": "0.1.0-alpha.1",
+  "version": "0.1.0-alpha.2",
   "private": true,
   "type": "module",
   "description": "NovelRoot MCP server over stdio and the shared TypeScript core",
