@@ -342,6 +342,9 @@ export const zhCN: Dictionary = {
     github: "GitHub",
     lamplight: "灯光",
     ocean: "海洋",
+    "novel-glass": "小说玻璃",
+    "neo-glass": "新玻璃",
+    obsidiana: "黑曜石",
   },
   focus: {
     enter: "专注模式",

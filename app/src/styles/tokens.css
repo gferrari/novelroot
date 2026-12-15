@@ -383,6 +383,130 @@ html[data-motion="off"] .image-dropzone__busy svg {
   --shadow: 0 18px 48px rgba(0, 0, 0, 0.58);
 }
 
+/* ---------- Glass & obsidian family ---------- */
+
+[data-theme="novel-glass"] {
+  color-scheme: dark;
+  --bg: #060810;
+  --bg-elevated: rgba(11, 15, 26, 0.78);
+  --surface: rgba(21, 27, 44, 0.64);
+  --surface-hover: rgba(36, 46, 72, 0.84);
+  --border: rgba(158, 178, 222, 0.14);
+  --border-strong: rgba(164, 186, 235, 0.26);
+  --text: #eef2fb;
+  --text-muted: #94a1b9;
+  --text-faint: #66738a;
+  --accent: #a78bfa;
+  --accent-hover: #c9b8ff;
+  --accent-contrast: #0b0a15;
+  --accent-soft: rgba(124, 92, 255, 0.2);
+  --accent-line: rgba(167, 139, 250, 0.5);
+  --success: #5eead4;
+  --warning: #fbbf24;
+  --danger: #fb7185;
+  --mov-ki: #818cf8;
+  --mov-sho: #2dd4bf;
+  --mov-ten: #fbbf24;
+  --mov-ketsu: #e879f9;
+  --mov-sin: #94a3b8;
+  --logo-filter: none;
+  --shadow: 0 18px 48px rgba(0, 0, 0, 0.55);
+}
+
+[data-theme="neo-glass"] {
+  color-scheme: dark;
+  --bg: #03080d;
+  --bg-elevated: rgba(4, 13, 19, 0.82);
+  --surface: rgba(7, 21, 30, 0.68);
+  --surface-hover: rgba(13, 38, 50, 0.86);
+  --border: rgba(125, 211, 252, 0.15);
+  --border-strong: rgba(103, 232, 249, 0.3);
+  --text: #e8fcff;
+  --text-muted: #82a8b4;
+  --text-faint: #5d7c86;
+  --accent: #5eead4;
+  --accent-hover: #99f6e4;
+  --accent-contrast: #021418;
+  --accent-soft: rgba(45, 212, 191, 0.16);
+  --accent-line: rgba(94, 234, 212, 0.5);
+  --success: #5eead4;
+  --warning: #fde68a;
+  --danger: #fb7185;
+  --mov-ki: #38bdf8;
+  --mov-sho: #2dd4bf;
+  --mov-ten: #fde68a;
+  --mov-ketsu: #e879f9;
+  --mov-sin: #94a3b8;
+  --logo-filter: none;
+  --shadow: 0 18px 48px rgba(0, 0, 0, 0.55);
+}
+
+[data-theme="obsidiana"] {
+  color-scheme: dark;
+  --bg: #0a0c11;
+  --bg-elevated: #0f1218;
+  --surface: #141821;
+  --surface-hover: #1a1f2a;
+  --border: #242b38;
+  --border-strong: #3a4457;
+  --text: #e9edf6;
+  --text-muted: #8c97ab;
+  --text-faint: #5b6577;
+  --accent: #a8c7fa;
+  --accent-hover: #c7dcff;
+  --accent-contrast: #0a1424;
+  --accent-soft: #182435;
+  --accent-line: #40567a;
+  --success: #7dd3a8;
+  --warning: #e0b96a;
+  --danger: #f87171;
+  --mov-ki: #7aa2f7;
+  --mov-sho: #7dd3a8;
+  --mov-ten: #e0b96a;
+  --mov-ketsu: #bb9af7;
+  --mov-sin: #8c97ab;
+  --logo-filter: none;
+  --shadow: 0 18px 48px rgba(0, 0, 0, 0.5);
+}
+
+/* Soft glows behind the glass surfaces, plus real blur where it reads. */
+[data-theme="novel-glass"] .app {
+  background-image:
+    radial-gradient(52% 56% at 12% -4%, rgba(124, 92, 255, 0.28), transparent 65%),
+    radial-gradient(46% 52% at 96% 100%, rgba(56, 189, 248, 0.17), transparent 70%),
+    radial-gradient(34% 38% at 78% 8%, rgba(236, 72, 153, 0.07), transparent 70%),
+    linear-gradient(160deg, #06080f 0%, #080b15 52%, #050810 100%);
+  background-attachment: fixed;
+}
+
+[data-theme="neo-glass"] .app {
+  background-image:
+    radial-gradient(rgba(125, 249, 255, 0.12) 1px, transparent 1.4px),
+    radial-gradient(55% 55% at 50% 112%, rgba(34, 211, 238, 0.2), transparent 68%),
+    radial-gradient(46% 50% at 0% 0%, rgba(168, 85, 247, 0.14), transparent 68%),
+    linear-gradient(175deg, #03090e 0%, #041018 55%, #030a0f 100%);
+  background-size: 24px 24px, auto, auto, auto;
+  background-attachment: fixed;
+}
+
+[data-theme="obsidiana"] .app {
+  background-image:
+    radial-gradient(120% 80% at 50% -12%, #1d2535 0%, rgba(29, 37, 53, 0) 56%),
+    linear-gradient(165deg, #0c0f15 0%, #0a0c11 55%, #080a0f 100%);
+  background-attachment: fixed;
+}
+
+[data-theme="novel-glass"] .shell__main,
+[data-theme="neo-glass"] .shell__main {
+  background: color-mix(in srgb, var(--bg) 55%, transparent);
+  backdrop-filter: blur(12px);
+}
+
+[data-theme="novel-glass"] .sidebar,
+[data-theme="neo-glass"] .sidebar {
+  backdrop-filter: blur(16px);
+}
+
 [data-theme="sand"] {
   color-scheme: light;
   --speaker-lightness: 36%;

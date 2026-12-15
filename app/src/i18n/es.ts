@@ -354,6 +354,9 @@ export const es = {
     github: "GitHub",
     lamplight: "Lamplight",
     ocean: "Océano",
+    "novel-glass": "Novel Glass",
+    "neo-glass": "Neo Glass",
+    obsidiana: "Obsidiana",
   },
   focus: {
     enter: "Modo Focus",

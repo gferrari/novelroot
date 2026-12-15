@@ -349,6 +349,9 @@ export const en: Dictionary = {
     github: "GitHub",
     lamplight: "Lamplight",
     ocean: "Ocean",
+    "novel-glass": "Novel Glass",
+    "neo-glass": "Neo Glass",
+    obsidiana: "Obsidian",
   },
   focus: {
     enter: "Focus mode",
