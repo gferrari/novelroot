@@ -507,6 +507,37 @@ html[data-motion="off"] .image-dropzone__busy svg {
   backdrop-filter: blur(16px);
 }
 
+/* ---------- Espresso (OpenCode harness palette, dark variant) ---------- */
+
+[data-theme="espresso"] {
+  color-scheme: dark;
+  --speaker-lightness: 68%;
+  --bg: #1e1612;
+  --bg-elevated: #241b15;
+  --surface: #2a2018;
+  --surface-hover: #33271d;
+  --border: #3a2c22;
+  --border-strong: #4d3b2d;
+  --text: #efe1d4;
+  --text-muted: #ad9786;
+  --text-faint: #7d6a5a;
+  --accent: #e09052;
+  --accent-hover: #f0a76a;
+  --accent-contrast: #2a1505;
+  --accent-soft: rgba(224, 144, 82, 0.14);
+  --accent-line: rgba(224, 144, 82, 0.4);
+  --success: #8ec479;
+  --warning: #e8bd70;
+  --danger: #e86f61;
+  --mov-ki: #86cad6;
+  --mov-sho: #98cc82;
+  --mov-ten: #ecc57c;
+  --mov-ketsu: #e09ab0;
+  --mov-sin: #ad9786;
+  --logo-filter: none;
+  --shadow: 0 18px 48px rgba(0, 0, 0, 0.55);
+}
+
 [data-theme="sand"] {
   color-scheme: light;
   --speaker-lightness: 36%;

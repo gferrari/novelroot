@@ -367,6 +367,7 @@ export const en: Dictionary = {
     "novel-glass": "Novel Glass",
     "neo-glass": "Neo Glass",
     obsidiana: "Obsidian",
+    espresso: "Espresso",
   },
   focus: {
     enter: "Focus mode",

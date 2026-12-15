@@ -19,6 +19,7 @@ export const THEME_IDS = [
   "novel-glass",
   "neo-glass",
   "obsidiana",
+  "espresso",
 ] as const;
 
 export type ThemeId = (typeof THEME_IDS)[number];
@@ -48,6 +49,7 @@ export const THEME_SWATCH: Record<ResolvedTheme, readonly [string, string, strin
   "novel-glass": ["#060810", "#151b2c", "#a78bfa"],
   "neo-glass": ["#03080d", "#07151e", "#5eead4"],
   obsidiana: ["#0a0c11", "#141821", "#a8c7fa"],
+  espresso: ["#1e1612", "#2a2018", "#e09052"],
 };
 
 export function isDarkTheme(theme: ResolvedTheme): boolean {

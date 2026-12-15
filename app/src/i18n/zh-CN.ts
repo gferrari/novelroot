@@ -358,6 +358,7 @@ export const zhCN: Dictionary = {
     "novel-glass": "小说玻璃",
     "neo-glass": "新玻璃",
     obsidiana: "黑曜石",
+    espresso: "浓缩咖啡",
   },
   focus: {
     enter: "专注模式",

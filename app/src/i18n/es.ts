@@ -372,6 +372,7 @@ export const es = {
     "novel-glass": "Novel Glass",
     "neo-glass": "Neo Glass",
     obsidiana: "Obsidiana",
+    espresso: "Espresso",
   },
   focus: {
     enter: "Modo Focus",
