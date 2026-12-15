@@ -3,6 +3,7 @@ import {
   Archive,
   Check,
   Copy,
+  Loader2,
   Plus,
   RotateCcw,
   StickyNote,
@@ -13,6 +14,7 @@ import { useI18n, type Locale } from "../../i18n/useI18n";
 import { copyText, readText, saveText, writeNewText, type FileDoc } from "../../lib/tauri";
 import { isBackendError } from "../../lib/backendError";
 import { useBackendErrorFormatter } from "../../hooks/useBackendError";
+import { useWorkspaceRefresh } from "../../hooks/useWorkspaceRefresh";
 import {
   QUICK_CAPTURE_RELATIVE_PATH,
   addQuickCaptureNote,
@@ -55,7 +57,10 @@ export function QuickCaptureWidget({ workspace, settings }: PluginWidgetProps) {
     const element = draftRef.current;
     if (!element) return;
     element.style.height = "auto";
-    element.style.height = `${Math.min(element.scrollHeight, 120)}px`;
+    const next = Math.min(element.scrollHeight, 120);
+    element.style.height = `${next}px`;
+    // Only scroll once the text no longer fits in the capped box.
+    element.style.overflowY = element.scrollHeight > 120 ? "auto" : "hidden";
   }, [draft]);
 
   const reload = useCallback(async () => {
@@ -83,8 +88,14 @@ export function QuickCaptureWidget({ workspace, settings }: PluginWidgetProps) {
     void reload();
   }, [reload]);
 
+  // A sync can bring quick notes from another device: reload then too.
+  useWorkspaceRefresh(reload);
+
   const commit = useCallback(async (next: QuickCaptureNote[]): Promise<boolean> => {
     if (busy || loading) return false;
+    const previous = notes;
+    // Show the change at once; the disk write happens behind it.
+    setNotes(next);
     setBusy(true);
     setError(null);
     try {
@@ -104,12 +115,13 @@ export function QuickCaptureWidget({ workspace, settings }: PluginWidgetProps) {
       setDoc(nextDoc);
       return true;
     } catch (reason) {
+      setNotes(previous);
       setError(errorMessage(reason));
       return false;
     } finally {
       setBusy(false);
     }
-  }, [busy, doc, errorMessage, loading, path, t]);
+  }, [busy, doc, errorMessage, loading, notes, path, t]);
 
   const active = useMemo(() => notes.filter((note) => !note.archived), [notes]);
   const archived = useMemo(() => notes.filter((note) => note.archived), [notes]);
@@ -117,6 +129,11 @@ export function QuickCaptureWidget({ workspace, settings }: PluginWidgetProps) {
   const sidebarLimit = Math.min(10, Math.max(1, Number(settings.sidebarLimit) || 5));
   const visible = showArchived ? archived : active.slice(0, sidebarLimit);
   const hiddenCount = showArchived ? 0 : active.length - visible.length;
+
+  // Leaving the archived view empty would hide the way back.
+  useEffect(() => {
+    if (showArchived && archived.length === 0) setShowArchived(false);
+  }, [archived.length, showArchived]);
 
   const add = () => {
     const text = draft.trim();
@@ -152,7 +169,7 @@ export function QuickCaptureWidget({ workspace, settings }: PluginWidgetProps) {
     <section className="quick-capture-widget" aria-label={t.plugins.quickCapture.aria}>
       <header className="quick-capture-widget__head">
         <span><StickyNote size={13} />{t.plugins.quickCapture.name}</span>
-        {archived.length > 0 && (
+        {(archived.length > 0 || showArchived) && (
           <button
             type="button"
             className={showArchived ? "active" : ""}
@@ -180,7 +197,7 @@ export function QuickCaptureWidget({ workspace, settings }: PluginWidgetProps) {
           aria-label={t.plugins.quickCapture.placeholder}
           disabled={busy || loading}
         />
-        <button type="button" className="icon-btn" onClick={add} disabled={!draft.trim() || busy || loading} title={t.plugins.quickCapture.add} aria-label={t.plugins.quickCapture.add}>
+        <button type="button" className={`quick-capture-widget__send${draft.trim() ? " is-visible" : ""}`} onClick={add} disabled={!draft.trim() || busy || loading} title={t.plugins.quickCapture.add} aria-label={t.plugins.quickCapture.add}>
           <Plus size={14} />
         </button>
       </div>
@@ -225,6 +242,13 @@ export function QuickCaptureWidget({ workspace, settings }: PluginWidgetProps) {
           ))
         )}
       </div>
+
+      {busy && (
+        <span className="quick-capture-widget__saving">
+          <Loader2 size={11} className="spin" />
+          {t.plugins.quickCapture.saving}
+        </span>
+      )}
 
       {hiddenCount > 0 && (
         <span className="quick-capture-widget__more">{t.plugins.quickCapture.more(hiddenCount)}</span>

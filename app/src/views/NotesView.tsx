@@ -5,6 +5,7 @@ import {
   ArrowRight,
   Check,
   ChevronDown,
+  Loader2,
   Pencil,
   Plus,
   RotateCcw,
@@ -216,6 +217,9 @@ export function NotesView({ workspace, active, onOpenSource, resetSignal }: Note
 
   const commitQuick = async (next: QuickCaptureNote[]) => {
     if (quickBusy) return;
+    const previous = quickNotes;
+    // Show the change at once; the disk write happens behind it.
+    setQuickNotes(next);
     setQuickBusy(true);
     const path = `${workspace}/${QUICK_CAPTURE_RELATIVE_PATH}`;
     const content = serializeQuickCaptureMarkdown(next);
@@ -223,6 +227,7 @@ export function NotesView({ workspace, active, onOpenSource, resetSignal }: Note
       if (quickDoc) {
         const outcome = await saveText(path, content, quickDoc.mtimeMs);
         if (outcome.kind === "conflict") {
+          setQuickNotes(previous);
           setError(t.plugins.quickCapture.conflict);
           return;
         }
@@ -230,8 +235,8 @@ export function NotesView({ workspace, active, onOpenSource, resetSignal }: Note
       } else {
         setQuickDoc(await writeNewText(path, content));
       }
-      setQuickNotes(next);
     } catch (reason) {
+      setQuickNotes(previous);
       setError(errorMessage(reason));
     } finally {
       setQuickBusy(false);
@@ -548,6 +553,12 @@ export function NotesView({ workspace, active, onOpenSource, resetSignal }: Note
                 <Zap size={15} />
                 <strong>{t.documents.quickNotes}</strong>
                 <span className="quick-notes__hint">{t.documents.quickNotesHint}</span>
+                {quickBusy ? (
+                  <span className="quick-notes__saving">
+                    <Loader2 size={12} className="spin" />
+                    {t.plugins.quickCapture.saving}
+                  </span>
+                ) : null}
                 <button
                   type="button"
                   className="btn btn--ghost"

@@ -279,6 +279,7 @@ export const es = {
       placeholder: "Escribí una idea rápida…",
       add: "Agregar nota",
       loading: "Cargando notas…",
+      saving: "Guardando…",
       conflict: "El archivo de notas cambió externamente. Recargalo antes de guardar.",
       reload: "Recargar",
       copy: "Copiar nota",

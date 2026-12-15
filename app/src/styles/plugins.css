@@ -183,20 +183,19 @@ html[data-motion="off"] .pomodoro-widget__progress span {
 }
 
 .quick-capture-widget__add {
-  display: flex;
-  align-items: flex-end;
-  gap: 5px;
+  position: relative;
   margin-top: 7px;
 }
 
 .quick-capture-widget__add textarea {
+  display: block;
   width: 100%;
   min-width: 0;
-  min-height: 28px;
+  min-height: 30px;
   max-height: 120px;
-  padding: 6px 8px;
+  padding: 6px 34px 6px 8px;
   resize: none;
-  overflow-y: auto;
+  overflow-y: hidden;
   color: var(--text);
   background: var(--bg-elevated);
   border: 1px solid var(--border-strong);
@@ -212,15 +211,43 @@ html[data-motion="off"] .pomodoro-widget__progress span {
   box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 14%, transparent);
 }
 
-.quick-capture-widget__add .icon-btn {
-  width: 28px;
-  height: 28px;
-  flex: 0 0 auto;
-  color: var(--accent-contrast);
-  background: var(--accent);
+.quick-capture-widget__saving {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 5px;
+  color: var(--text-faint);
+  font-size: 9.5px;
 }
 
-.quick-capture-widget__add .icon-btn:hover:not(:disabled) {
+/* The send button floats inside the field and only shows with text. */
+.quick-capture-widget__send {
+  position: absolute;
+  right: 5px;
+  bottom: 5px;
+  display: grid;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  place-items: center;
+  border: 0;
+  color: var(--accent-contrast);
+  background: var(--accent);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  opacity: 0;
+  transform: scale(0.9);
+  pointer-events: none;
+  transition: opacity 120ms var(--ease), transform 120ms var(--ease);
+}
+
+.quick-capture-widget__send.is-visible {
+  opacity: 1;
+  transform: scale(1);
+  pointer-events: auto;
+}
+
+.quick-capture-widget__send:hover:not(:disabled) {
   color: var(--accent-contrast);
   background: var(--accent-hover);
 }

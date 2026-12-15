@@ -269,6 +269,7 @@ export const zhCN: Dictionary = {
       placeholder: "快速写下一个想法…",
       add: "添加笔记",
       loading: "正在加载笔记…",
+      saving: "正在保存…",
       conflict: "笔记文件已被外部更改。请重新加载后再保存。",
       reload: "重新加载",
       copy: "复制笔记",

@@ -2468,6 +2468,14 @@
   font-size: 10.5px;
 }
 
+.quick-notes__saving {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--text-faint);
+  font-size: 10px;
+}
+
 .quick-notes__list {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));

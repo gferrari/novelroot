@@ -274,6 +274,7 @@ export const en: Dictionary = {
       placeholder: "Write a quick idea…",
       add: "Add note",
       loading: "Loading notes…",
+      saving: "Saving…",
       conflict: "The notes file changed externally. Reload it before saving.",
       reload: "Reload",
       copy: "Copy note",
