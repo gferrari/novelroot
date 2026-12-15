@@ -90,7 +90,10 @@ export function SyncWidget({ workspace }: PluginWidgetProps) {
   async function persist(): Promise<SyncConfigFile | null> {
     if (!config) return null;
     const remote = config.remote;
-    if (!remote.host.trim() || !remote.user.trim() || !remote.root.trim()) {
+    // The remote folder is optional: the automatic `_novelroot/<slug>` shown
+    // in the dialog is used when the saved config has none yet.
+    const root = remote.root.trim() || automaticRoot;
+    if (!remote.host.trim() || !remote.user.trim()) {
       setError(t.plugins.sync.required);
       return null;
     }
@@ -107,7 +110,7 @@ export function SyncWidget({ workspace }: PluginWidgetProps) {
           ...remote,
           host: remote.host.trim(),
           user: remote.user.trim(),
-          root: remote.root.trim() || automaticRoot,
+          root,
         },
       });
       if (password.trim()) {
