@@ -17,6 +17,7 @@ import { MediaPicker } from "./MediaPicker";
 import type { ScriptCatalogs } from "../hooks/useScriptCatalogs";
 import { useI18n } from "../i18n/useI18n";
 import { mediaReferenceValue } from "../lib/media";
+import { createUndoHistory, recordUndo, redoStep, undoStep } from "../lib/undoHistory";
 import {
   createScriptBlock,
   insertScriptBlock,
@@ -96,6 +97,10 @@ export function ScriptBlockEditor({
     width: number;
   } | null>(null);
   const rootRef = useRef<HTMLDivElement>(null);
+  // Undo history of the serialized script. Consecutive edits inside the same
+  // field merge into one step, so Ctrl+Z reverts a whole typed burst or an
+  // inserted block, not a single keystroke.
+  const history = useRef(createUndoHistory());
 
   useEffect(() => {
     if (focusIndex === null) return;
@@ -106,19 +111,43 @@ export function ScriptBlockEditor({
     setFocusIndex(null);
   }, [focusIndex, document.blocks.length]);
 
-  const commit = (next: ScriptDocument) => {
-    onChange(serializeScript(next));
+  const commit = (next: ScriptDocument, mergeKey?: string) => {
+    const value = serializeScript(next);
+    if (value === content) return;
+    recordUndo(history.current, content, mergeKey);
+    onChange(value);
   };
 
-  const replaceBlock = (index: number, block: ScriptBlock) => {
-    commit({
-      ...document,
-      blocks: document.blocks.map((current, position) => (position === index ? block : current)),
-    });
+  const undo = () => {
+    const previous = undoStep(history.current, content);
+    if (previous === null) return;
+    setSpeakerDraft(null);
+    setSpeakerMenu(null);
+    setInsertMenu(null);
+    onChange(previous);
+  };
+
+  const redo = () => {
+    const next = redoStep(history.current, content);
+    if (next === null) return;
+    setSpeakerDraft(null);
+    setSpeakerMenu(null);
+    setInsertMenu(null);
+    onChange(next);
+  };
+
+  const replaceBlock = (index: number, block: ScriptBlock, mergeKey?: string) => {
+    commit(
+      {
+        ...document,
+        blocks: document.blocks.map((current, position) => (position === index ? block : current)),
+      },
+      mergeKey,
+    );
   };
 
   const updateDialogue = (index: number, block: ScriptDialogueBlock, patch: Partial<ScriptDialogueBlock>) => {
-    replaceBlock(index, { ...block, ...patch });
+    replaceBlock(index, { ...block, ...patch }, `dialogue:${index}:${Object.keys(patch).join("+")}`);
   };
 
   const updateNarration = (
@@ -126,11 +155,11 @@ export function ScriptBlockEditor({
     block: ScriptNarrationBlock,
     patch: Partial<ScriptNarrationBlock>,
   ) => {
-    replaceBlock(index, { ...block, ...patch });
+    replaceBlock(index, { ...block, ...patch }, `narration:${index}`);
   };
 
   const updateStage = (index: number, block: ScriptStageBlock, value: string) => {
-    replaceBlock(index, { ...block, value });
+    replaceBlock(index, { ...block, value }, `stage:${index}`);
   };
 
   const updateChoice = (
@@ -138,7 +167,7 @@ export function ScriptBlockEditor({
     block: ScriptChoiceBlock,
     patch: Partial<Pick<ScriptChoiceBlock, "text">>,
   ) => {
-    replaceBlock(index, { ...block, ...patch });
+    replaceBlock(index, { ...block, ...patch }, `choice:${index}`);
   };
 
   const updateOption = (
@@ -150,15 +179,15 @@ export function ScriptBlockEditor({
     const options = block.options.map((option, current) =>
       current === optionIndex ? { ...option, ...patch } : option,
     );
-    replaceBlock(index, { ...block, options });
+    replaceBlock(index, { ...block, options }, `option:${index}:${optionIndex}:${Object.keys(patch).join("+")}`);
   };
 
   const updateJump = (index: number, block: ScriptJumpBlock, patch: Partial<ScriptJumpBlock>) => {
-    replaceBlock(index, { ...block, ...patch });
+    replaceBlock(index, { ...block, ...patch }, `jump:${index}:${Object.keys(patch).join("+")}`);
   };
 
   const updateSet = (index: number, block: ScriptSetBlock, patch: Partial<ScriptSetBlock>) => {
-    replaceBlock(index, { ...block, ...patch });
+    replaceBlock(index, { ...block, ...patch }, `set:${index}:${Object.keys(patch).join("+")}`);
   };
 
   const addOption = (index: number, block: ScriptChoiceBlock) => {
@@ -314,7 +343,7 @@ export function ScriptBlockEditor({
         let target = currentDrop.index + (currentDrop.after ? 1 : 0);
         if (index < target) target -= 1;
         if (target !== index) {
-          onChange(serializeScript(moveScriptBlock(document, index, target)));
+          commit(moveScriptBlock(document, index, target));
         }
       }
       setDragFrom(null);
@@ -332,7 +361,21 @@ export function ScriptBlockEditor({
 
   return (
     <>
-      <div className="block-editor" ref={rootRef}>
+      <div
+        className="block-editor"
+        ref={rootRef}
+        onKeyDown={(event) => {
+          if (!(event.ctrlKey || event.metaKey) || event.nativeEvent.isComposing) return;
+          const key = event.key.toLowerCase();
+          if (key === "z" && !event.shiftKey) {
+            event.preventDefault();
+            undo();
+          } else if (key === "y" || (key === "z" && event.shiftKey)) {
+            event.preventDefault();
+            redo();
+          }
+        }}
+      >
       <datalist id="script-speakers">
         {catalogs.characters.map((option) => (
           <option key={option.value} value={option.value}>
