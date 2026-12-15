@@ -6,8 +6,8 @@ import {
   Loader2,
   Plus,
   RotateCcw,
-  StickyNote,
   Trash2,
+  Zap,
 } from "lucide-react";
 import { useConfirm } from "../../components/ConfirmProvider";
 import { useI18n, type Locale } from "../../i18n/useI18n";
@@ -168,7 +168,7 @@ export function QuickCaptureWidget({ workspace, settings }: PluginWidgetProps) {
   return (
     <section className="quick-capture-widget" aria-label={t.plugins.quickCapture.aria}>
       <header className="quick-capture-widget__head">
-        <span><StickyNote size={13} />{t.plugins.quickCapture.name}</span>
+        <span><Zap size={13} />{t.plugins.quickCapture.name}</span>
         {(archived.length > 0 || showArchived) && (
           <button
             type="button"

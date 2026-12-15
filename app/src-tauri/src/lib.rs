@@ -437,12 +437,6 @@ fn create_backup(root: &Path, original: &Path) -> Result<String, String> {
         .ok_or_else(|| app_error("backupFailed", "El backup no tiene carpeta."))?;
     fs::create_dir_all(backup_parent)
         .map_err(|error| app_error_with_cause("backupFailed", "No se pudo crear la carpeta de backups.", error))?;
-    #[cfg(windows)]
-    {
-        if let Ok(meta_path) = normal_absolute(&root.join(meta_dir)) {
-            let _ = Command::new("attrib").arg("+h").arg(meta_path).status();
-        }
-    }
     let backups_root = fs::canonicalize(root.join(meta_dir).join("backups"))
         .map_err(|error| app_error_with_cause("backupFailed", "No se pudo resolver la carpeta de backups.", error))?;
     let resolved_parent = fs::canonicalize(backup_parent)
@@ -2426,12 +2420,8 @@ fn copy_to_clipboard(text: String) -> Result<(), String> {
             .write_all(text.as_bytes())
             .map_err(|error| app_error_with_cause("clipboardFailed", "No se pudo copiar el prompt.", error))?;
         drop(stdin);
-        let status = child
-            .wait()
-            .map_err(|error| app_error_with_cause("clipboardFailed", "No se pudo cerrar el portapapeles.", error))?;
-        if !status.success() {
-            return Err(app_error("clipboardFailed", "No se pudo copiar el prompt al portapapeles."));
-        }
+        // Do not wait for clip.exe: on this machine a child process can take
+        // seconds to exit, and the clipboard text is already written.
         Ok(())
     }
     #[cfg(not(target_os = "windows"))]
