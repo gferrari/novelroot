@@ -55,6 +55,7 @@ import { copyMcpPrompt } from "../lib/mcp";
 import { isDesktop } from "../lib/tauri";
 import { useMcp } from "../state/mcp";
 import { usePlugins } from "../plugins/PluginProvider";
+import { SyncConfigPanel } from "../plugins/sync/SyncConfigPanel";
 import { localizePlugin } from "../plugins/localizePlugin";
 import type { PluginSettingField } from "../plugins/types";
 
@@ -944,11 +945,16 @@ export function SettingsView({
                             />
                           ))}
                         </div>
-                      ) : (
+                      ) : null}
+                      {plugin.id === "sync" ? (
+                        <div className="settings-plugin__settings">
+                          <SyncConfigPanel workspace={workspace} />
+                        </div>
+                      ) : !plugin.settings || plugin.settings.length === 0 ? (
                         <p className="settings-plugin__empty">
                           {t.plugins.noSettings}
                         </p>
-                      )}
+                      ) : null}
                     </section>
                   );
                 })}

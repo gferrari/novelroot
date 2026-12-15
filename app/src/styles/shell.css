@@ -563,6 +563,9 @@
   right: 0;
   z-index: 50;
   width: 210px;
+  max-height: min(420px, 60vh);
+  overflow-y: auto;
+  overscroll-behavior: contain;
   padding: 5px;
   background: var(--bg-elevated);
   border: 1px solid var(--border-strong);

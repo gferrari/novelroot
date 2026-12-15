@@ -13,6 +13,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 mod sync_ftp;
 mod tts;
+mod update;
 
 #[derive(Serialize)]
 struct ErrorDetails {
@@ -2510,7 +2511,8 @@ pub fn run() {
             tts::tts_read_scene,
             tts::tts_scene_matches,
             tts::tts_export_audio,
-            tts::tts_clear_audio
+            tts::tts_clear_audio,
+            update::install_update
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

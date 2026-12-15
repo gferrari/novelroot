@@ -10,6 +10,7 @@ import {
   Trash2,
   TriangleAlert,
   X,
+  Zap,
 } from "lucide-react";
 import { useConfirm } from "../components/ConfirmProvider";
 import { EmptyState } from "../components/EmptyState";
@@ -39,6 +40,12 @@ import { localizeOptions } from "../lib/schema/localizeSchema";
 import { NOTE_STATUS_OPTIONS } from "../lib/schema/schemas";
 import { useWorkspaceSchemas } from "../lib/schema/WorkspaceSchemaProvider";
 import { useStatus } from "../state/status";
+import { readText } from "../lib/tauri";
+import {
+  parseQuickCaptureMarkdown,
+  QUICK_CAPTURE_RELATIVE_PATH,
+  type QuickCaptureNote,
+} from "../plugins/quickCapture/storage";
 
 type NotesViewProps = {
   workspace: string;
@@ -64,6 +71,7 @@ export function NotesView({ workspace, active, onOpenSource, resetSignal }: Note
   const { setStatus, resetStatus } = useStatus();
 
   const [notes, setNotes] = useState<EntitySummary[]>([]);
+  const [quickNotes, setQuickNotes] = useState<QuickCaptureNote[]>([]);
   const [scenes, setScenes] = useState<EntitySummary[]>([]);
   const [tab, setTab] = useState<"open" | "done">("open");
   const [query, setQuery] = useState("");
@@ -93,8 +101,14 @@ export function NotesView({ workspace, active, onOpenSource, resetSignal }: Note
         listEntities(`${workspace}/notes`, noteSchema),
         listEntities(`${workspace}/structure`, sceneSchema).catch(() => []),
       ]);
-      setNotes(list);
+      // Quick captures are their own strip: never mix them with working notes.
+      setNotes(list.filter((entry) => entry.id !== "quick-capture"));
       setScenes(sceneList);
+      setQuickNotes(
+        await readText(`${workspace}/${QUICK_CAPTURE_RELATIVE_PATH}`)
+          .then((doc) => parseQuickCaptureMarkdown(doc.content))
+          .catch(() => []),
+      );
       setError(null);
       return list;
     } catch (reason) {
@@ -339,6 +353,8 @@ export function NotesView({ workspace, active, onOpenSource, resetSignal }: Note
   const isDone = (item: EntitySummary) => String(item.values.status ?? "open") === "done";
   const openNotes = notes.filter((item) => !isDone(item));
   const doneNotes = notes.filter(isDone);
+  const activeQuickNotes = quickNotes.filter((entry) => !entry.archived);
+  const archivedQuickNotes = quickNotes.filter((entry) => entry.archived);
   const chapterNumber = (value: string) => {
     const number = Number(value.trim());
     return Number.isFinite(number) ? number : Number.POSITIVE_INFINITY;
@@ -454,6 +470,38 @@ export function NotesView({ workspace, active, onOpenSource, resetSignal }: Note
               {noteError && <div className="create-form__error">{noteError}</div>}
             </div>
           )}
+
+          {activeQuickNotes.length > 0 || archivedQuickNotes.length > 0 ? (
+            <section className="quick-notes">
+              <div className="quick-notes__head">
+                <Zap size={15} />
+                <strong>{t.documents.quickNotes}</strong>
+                <span className="quick-notes__hint">{t.documents.quickNotesHint}</span>
+                <button
+                  type="button"
+                  className="btn btn--ghost"
+                  onClick={() => onOpenSource(`${workspace}/${QUICK_CAPTURE_RELATIVE_PATH}`)}
+                >
+                  {t.documents.openQuickNotes}
+                </button>
+              </div>
+              {activeQuickNotes.length > 0 ? (
+                <div className="quick-notes__list">
+                  {activeQuickNotes.slice(0, 6).map((entry) => (
+                    <div key={entry.id} className="quick-note">
+                      <span>{entry.text}</span>
+                      <small>{new Date(entry.createdAt).toLocaleDateString(locale)}</small>
+                    </div>
+                  ))}
+                </div>
+              ) : null}
+              {archivedQuickNotes.length > 0 ? (
+                <small className="quick-notes__archived">
+                  {t.plugins.quickCapture.showArchived(archivedQuickNotes.length)}
+                </small>
+              ) : null}
+            </section>
+          ) : null}
 
           <SegmentedTabs
             label={t.nav.notes}

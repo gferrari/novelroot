@@ -538,6 +538,35 @@ html[data-motion="off"] .image-dropzone__busy svg {
   --shadow: 0 18px 48px rgba(0, 0, 0, 0.55);
 }
 
+[data-theme="espresso-light"] {
+  color-scheme: light;
+  --speaker-lightness: 36%;
+  --bg: #f1e4d3;
+  --bg-elevated: #f8efe3;
+  --surface: #e9dbc8;
+  --surface-hover: #e2d2bc;
+  --border: #d9c8b0;
+  --border-strong: #c4ad90;
+  --text: #291a10;
+  --text-muted: #634b3b;
+  --text-faint: #8a715d;
+  --accent: #964b18;
+  --accent-hover: #7a3a10;
+  --accent-contrast: #fff5ea;
+  --accent-soft: rgba(150, 75, 24, 0.1);
+  --accent-line: rgba(150, 75, 24, 0.32);
+  --success: #2e6b35;
+  --warning: #855206;
+  --danger: #a6281e;
+  --mov-ki: #235c6b;
+  --mov-sho: #2b6632;
+  --mov-ten: #7d4d06;
+  --mov-ketsu: #75324a;
+  --mov-sin: #634b3b;
+  --logo-filter: brightness(0);
+  --shadow: 0 18px 48px rgba(80, 55, 30, 0.14);
+}
+
 [data-theme="sand"] {
   color-scheme: light;
   --speaker-lightness: 36%;

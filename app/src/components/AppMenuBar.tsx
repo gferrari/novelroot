@@ -20,6 +20,7 @@ import {
 import logo from "../assets/novelroot.png";
 import { useI18n } from "../i18n/useI18n";
 import { APP_VERSION } from "../lib/appInfo";
+import { UpdateSection } from "./UpdateSection";
 import type { RecentProject } from "../lib/projects";
 
 type MenuId = "file" | "edit" | "view" | "help";
@@ -292,6 +293,7 @@ export function AppMenuBar({
             </button>
             <img src={logo} alt="" className="about-dialog__logo" />
             <p className="view__eyebrow">v{APP_VERSION}</p>
+            <UpdateSection />
             <h2 id="about-title">{t.app.name}</h2>
             <p className="about-dialog__tagline">{t.app.tagline}</p>
             <p className="about-dialog__body">{t.menu.aboutBody}</p>

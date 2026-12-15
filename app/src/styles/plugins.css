@@ -546,6 +546,41 @@ html[data-motion="off"] .quick-capture-widget {
   font-size: 11px;
 }
 
+/* The topbar dialog is about syncing: one primary action and one progress bar. */
+.sync-modal__box--compact {
+  width: min(560px, 100%);
+}
+
+.sync-actions--main .btn {
+  height: 36px;
+  font-size: 12px;
+}
+
+.sync-progress--determinate > div::after {
+  display: none;
+}
+
+.sync-progress--determinate > div > i {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+  border-radius: inherit;
+  transition: width 180ms var(--ease);
+}
+
+.sync-config-toggle {
+  display: flex;
+  justify-content: flex-start;
+}
+
+.sync-config-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+}
+
 /* Projects found on the server: list them, then download one. */
 .sync-remote {
   display: flex;

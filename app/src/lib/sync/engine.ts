@@ -21,10 +21,13 @@ import type {
 
 export type SyncProgress =
   | { phase: "scan"; message: string }
-  | { phase: "download"; path: string }
-  | { phase: "upload"; path: string }
-  | { phase: "delete"; path: string }
-  | { phase: "conflict"; path: string }
+  | {
+      phase: "download" | "upload" | "delete" | "conflict";
+      path: string;
+      /** Files already started, and the size of the whole plan. */
+      done?: number;
+      total?: number;
+    }
   | { phase: "manifest"; message: string };
 
 export type SyncOptions = {
@@ -266,6 +269,19 @@ export async function syncProject(options: SyncOptions): Promise<SyncResult> {
   const deletesRemote = plan.filter((item) => item.action === "deleteRemote");
   const converged = plan.filter((item) => item.action === "converged");
 
+  // Count the files as they start, so the dialog can show "N of M".
+  const totalActions = plan.length;
+  let doneActions = 0;
+  const progress = (event: SyncProgress) => {
+    if (!options.onProgress) return;
+    if ("path" in event) {
+      doneActions += 1;
+      options.onProgress({ ...event, done: doneActions, total: totalActions });
+    } else {
+      options.onProgress(event);
+    }
+  };
+
   const nextManifest: SyncManifest = {
     ...manifest,
     files: { ...manifest.files },
@@ -281,7 +297,7 @@ export async function syncProject(options: SyncOptions): Promise<SyncResult> {
   const applyDownload = async (item: PlanItem, conflict: boolean) => {
     const entry = nextManifest.files[item.path];
     if (!entry) throw new Error("El manifiesto no tiene el archivo remoto.");
-    options.onProgress?.({
+    progress({
       phase: conflict ? "conflict" : "download",
       path: item.path,
     });
@@ -312,7 +328,7 @@ export async function syncProject(options: SyncOptions): Promise<SyncResult> {
   };
 
   const applyUpload = async (item: PlanItem) => {
-    options.onProgress?.({ phase: "upload", path: item.path });
+    progress({ phase: "upload", path: item.path });
     const local = localIndex.get(item.path);
     if (!local) throw new Error("El archivo local desapareció.");
     const data = await options.local.read(item.path);
@@ -360,7 +376,7 @@ export async function syncProject(options: SyncOptions): Promise<SyncResult> {
   });
   await runPool(deletesLocal, async (item) => {
     try {
-      options.onProgress?.({ phase: "delete", path: item.path });
+      progress({ phase: "delete", path: item.path });
       if (options.dryRun !== true) {
         await options.local.remove(item.path);
         updateBase(state, item.path, null, 0, now());
@@ -372,7 +388,7 @@ export async function syncProject(options: SyncOptions): Promise<SyncResult> {
   });
   await runPool(deletesRemote, async (item) => {
     try {
-      options.onProgress?.({ phase: "delete", path: item.path });
+      progress({ phase: "delete", path: item.path });
       if (options.dryRun !== true) {
         const previous = nextManifest.files[item.path];
         await options.remote.remove(item.path);
