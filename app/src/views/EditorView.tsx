@@ -55,6 +55,8 @@ type EditorViewProps = {
   onCursor: (line: number, col: number) => void;
   onOpenScript: (sceneId: string) => void;
   onOpenFlow: () => void;
+  /** Shown in the top bar instead of the technical script file name. */
+  onSceneTitleChange?: (title: string | null) => void;
 };
 
 function relativePath(workspace: string, path: string): string {
@@ -74,6 +76,7 @@ export function EditorView({
   onCursor,
   onOpenScript,
   onOpenFlow,
+  onSceneTitleChange,
 }: EditorViewProps) {
   const { t } = useI18n();
   const { isScript, scenePath, scene } = useSceneContext(path);
@@ -125,6 +128,11 @@ export function EditorView({
   const sceneTitle = scene.loaded
     ? String(scene.values.title || scene.values.id || "").trim()
     : "";
+  useEffect(() => {
+    if (!onSceneTitleChange) return;
+    onSceneTitleChange(isScript && sceneTitle ? sceneTitle : null);
+    return () => onSceneTitleChange(null);
+  }, [isScript, onSceneTitleChange, sceneTitle]);
   const title = isScript && sceneTitle
     ? sceneTitle
     : editor.doc

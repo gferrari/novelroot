@@ -83,6 +83,7 @@ function NovelRootApp() {
   const [recentProjects, setRecentProjects] = useState<RecentProject[]>(readRecentProjects);
   const [view, setView] = useState<ViewId>("home");
   const [openPath, setOpenPath] = useState<string | null>(null);
+  const [openSceneTitle, setOpenSceneTitle] = useState<string | null>(null);
   const [openLine, setOpenLine] = useState<number | null>(null);
   const [sourceMode, setSourceMode] = useState<"read" | "edit" | "source" | "map">("read");
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -670,6 +671,7 @@ function NovelRootApp() {
             onCursor={(line, col) => setCursor({ line, col })}
             onOpenScript={openSceneScript}
             onOpenFlow={() => void openScriptFlow()}
+            onSceneTitleChange={setOpenSceneTitle}
           />
         </div>
       ) : null}
@@ -717,7 +719,13 @@ function NovelRootApp() {
           <TopBar
             workspace={workspace}
             view={view}
-            detail={openPath ? openPath.split(/[\\/]/).pop() : undefined}
+            detail={
+              openPath
+                ? scenePathForScript(openPath) !== null && openSceneTitle
+                  ? openSceneTitle
+                  : openPath.split(/[\\/]/).pop()
+                : undefined
+            }
             motion={motion}
             onToggleMotion={toggleMotion}
           />

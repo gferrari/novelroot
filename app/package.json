@@ -1,7 +1,7 @@
 {
   "name": "novelroot",
   "private": true,
-  "version": "0.1.0-alpha.3",
+  "version": "0.1.0-alpha.4",
   "type": "module",
   "description": "NovelRoot — a local-first Markdown manager for visual novels",
   "license": "SEE LICENSE IN ../LICENSE.md",
