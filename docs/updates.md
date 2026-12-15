@@ -63,3 +63,32 @@ Se puede cambiar sin recompilar con `localStorage["novelroot.update.url"]`, úti
 - Proyectos y configuración: no se tocan.
 
 Si el exe nuevo cambia de formato de datos o trae modelos nuevos, conviene el portable completo.
+
+## Checklist de publicación (cada build que se entrega)
+
+Se actualizan **dos lugares**: el Release de GitHub (zip portable completo) y la carpeta
+`updates/` del sitio (solo el exe, es lo que baja el updater).
+
+1. `npm --prefix app run tauri:build` (o el atajo con `--config` para no recompilar el MCP).
+2. Copiar el exe al portable:
+   `Copy-Item -Force app\src-tauri\target\release\novelroot.exe portable\NovelRoot\novelroot.exe`
+   (si la app está abierta, antes renombrarla a `novelroot.exe.running-oldN`).
+3. Regenerar el zip con los 8 ítems de `portable\NovelRoot` (exe, mcp, ptts, README, THIRD_PARTY,
+   licenses, models, workspaces).
+4. Release: borrar el asset viejo y subir el zip nuevo (mismo tag si es la misma versión).
+5. `updates/`: subir el exe como `novelroot-<version>.exe` y reescribir `latest.json` con
+   `version`, `url`, `sha256`, `size` y `notes`:
+   `(Get-FileHash app\src-tauri\target\release\novelroot.exe -Algorithm SHA256).Hash.ToLower()`
+6. Verificar por HTTPS que `latest.json` y el exe respondan con
+   `Access-Control-Allow-Origin: *`.
+7. **Subir el número de versión** si el build tiene cambios: el updater compara versiones,
+   no fechas; con la misma versión no ofrece actualizar.
+
+Subida por FTP de la carpeta `updates/` (usa el netrc del usuario, nunca imprime la clave):
+
+```powershell
+$netrc = "$env:USERPROFILE\.config\nuro\netrc.gferrari"
+curl.exe --netrc-file $netrc --noproxy "*" -T "latest.json" "ftp://<host>/novelroot/updates/latest.json"
+curl.exe --netrc-file $netrc --noproxy "*" -T "novelroot-<version>.exe" "ftp://<host>/novelroot/updates/novelroot-<version>.exe"
+```
+
