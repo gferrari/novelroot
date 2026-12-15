@@ -11,10 +11,10 @@ export const QUICK_CAPTURE_MAX_NOTES = 50;
 const HEADER = `---
 id: quick-capture
 type: note
-title: Captura rápida
+title: Notas rápidas
 ---
 
-# Captura rápida
+# Notas rápidas
 `;
 
 export function parseQuickCaptureMarkdown(content: string): QuickCaptureNote[] {

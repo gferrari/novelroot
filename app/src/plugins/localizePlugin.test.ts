@@ -39,7 +39,7 @@ describe("plugin localization", () => {
   it("translates Quick Capture copy", () => {
     expect(localizePlugin(quickCapturePlugin, en)).toMatchObject({
       id: "quickCapture",
-      name: "Quick Capture",
+      name: "Quick notes",
       description: expect.stringContaining("notes/quick-capture.md"),
     });
   });

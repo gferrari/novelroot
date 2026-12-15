@@ -38,7 +38,7 @@ describe("plugin preferences", () => {
       settings: {
         clock: { format: "24", seconds: false, date: false },
         pomodoro: { focusMinutes: "25", shortBreakMinutes: "5", longBreakMinutes: "15" },
-        quickCapture: {},
+        quickCapture: { sidebarLimit: "5" },
         sync: {},
       },
     });

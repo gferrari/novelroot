@@ -264,7 +264,7 @@ export const zhCN: Dictionary = {
       aria: "番茄钟计时器",
     },
     quickCapture: {
-      name: "快速记录",
+      name: "快速笔记",
       description: "简短笔记保存到当前项目的 notes/quick-capture.md。",
       placeholder: "快速写下一个想法…",
       add: "添加笔记",
@@ -277,6 +277,11 @@ export const zhCN: Dictionary = {
       restore: "恢复笔记",
       archived: "已归档",
       active: "未归档",
+      more: (count: number) => `另有 ${count} 条在笔记中`,
+      settings: {
+        sidebarLimit: "侧边栏显示的笔记数",
+        sidebarLimitHint: "1 到 10 条，其余保留在快速笔记标签页。",
+      },
       showArchived: (count: number) => `查看 ${count} 条已归档笔记`,
       showActive: "查看未归档笔记",
       empty: "还没有快速笔记。",
@@ -625,6 +630,7 @@ export const zhCN: Dictionary = {
     notesDone: "已完成",
     quickNotes: "快速笔记",
     quickNotesHint: "与工作笔记分开的快速记录。",
+    quickNotesEmpty: "还没有快速笔记。",
     openQuickNotes: "打开文件",
     notesDoneEmpty: "还没有已完成的笔记。",
     goToScene: "前往场景",

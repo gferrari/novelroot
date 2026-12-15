@@ -41,7 +41,7 @@ describe("plugin registry", () => {
     });
     expect(state.enabled.pomodoro).toBe(true);
     expect(state.enabled.quickCapture).toBe(true);
-    expect(state.settings.quickCapture).toEqual({});
+    expect(state.settings.quickCapture).toEqual({ sidebarLimit: "5" });
     expect(state.settings.pomodoro).toEqual({
       focusMinutes: "25",
       shortBreakMinutes: "5",

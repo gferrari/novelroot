@@ -1,10 +1,13 @@
 import { useCallback, useEffect, useState } from "react";
 import {
+  Archive,
   ArrowLeft,
   ArrowRight,
   Check,
   ChevronDown,
+  Pencil,
   Plus,
+  RotateCcw,
   Search,
   StickyNote,
   Trash2,
@@ -40,10 +43,12 @@ import { localizeOptions } from "../lib/schema/localizeSchema";
 import { NOTE_STATUS_OPTIONS } from "../lib/schema/schemas";
 import { useWorkspaceSchemas } from "../lib/schema/WorkspaceSchemaProvider";
 import { useStatus } from "../state/status";
-import { readText } from "../lib/tauri";
+import { readText, saveText, writeNewText, type FileDoc } from "../lib/tauri";
 import {
   parseQuickCaptureMarkdown,
   QUICK_CAPTURE_RELATIVE_PATH,
+  serializeQuickCaptureMarkdown,
+  setQuickCaptureNoteArchived,
   type QuickCaptureNote,
 } from "../plugins/quickCapture/storage";
 
@@ -72,8 +77,11 @@ export function NotesView({ workspace, active, onOpenSource, resetSignal }: Note
 
   const [notes, setNotes] = useState<EntitySummary[]>([]);
   const [quickNotes, setQuickNotes] = useState<QuickCaptureNote[]>([]);
+  const [quickDoc, setQuickDoc] = useState<FileDoc | null>(null);
+  const [quickBusy, setQuickBusy] = useState(false);
+  const [editingQuick, setEditingQuick] = useState<{ id: string; text: string } | null>(null);
   const [scenes, setScenes] = useState<EntitySummary[]>([]);
-  const [tab, setTab] = useState<"open" | "done">("open");
+  const [tab, setTab] = useState<"open" | "done" | "quick">("open");
   const [query, setQuery] = useState("");
   const [limit, setLimit] = useState(PAGE_SIZE);
   const groupsStorageKey = chapterOpenStorageKey(workspace, "notes");
@@ -104,11 +112,9 @@ export function NotesView({ workspace, active, onOpenSource, resetSignal }: Note
       // Quick captures are their own strip: never mix them with working notes.
       setNotes(list.filter((entry) => entry.id !== "quick-capture"));
       setScenes(sceneList);
-      setQuickNotes(
-        await readText(`${workspace}/${QUICK_CAPTURE_RELATIVE_PATH}`)
-          .then((doc) => parseQuickCaptureMarkdown(doc.content))
-          .catch(() => []),
-      );
+      const quickDoc = await readText(`${workspace}/${QUICK_CAPTURE_RELATIVE_PATH}`).catch(() => null);
+      setQuickDoc(quickDoc);
+      setQuickNotes(quickDoc ? parseQuickCaptureMarkdown(quickDoc.content) : []);
       setError(null);
       return list;
     } catch (reason) {
@@ -206,6 +212,41 @@ export function NotesView({ workspace, active, onOpenSource, resetSignal }: Note
     } catch (reason) {
       setNoteError(errorMessage(reason));
     }
+  };
+
+  const commitQuick = async (next: QuickCaptureNote[]) => {
+    if (quickBusy) return;
+    setQuickBusy(true);
+    const path = `${workspace}/${QUICK_CAPTURE_RELATIVE_PATH}`;
+    const content = serializeQuickCaptureMarkdown(next);
+    try {
+      if (quickDoc) {
+        const outcome = await saveText(path, content, quickDoc.mtimeMs);
+        if (outcome.kind === "conflict") {
+          setError(t.plugins.quickCapture.conflict);
+          return;
+        }
+        setQuickDoc({ path, content, mtimeMs: outcome.mtimeMs, size: content.length });
+      } else {
+        setQuickDoc(await writeNewText(path, content));
+      }
+      setQuickNotes(next);
+    } catch (reason) {
+      setError(errorMessage(reason));
+    } finally {
+      setQuickBusy(false);
+    }
+  };
+
+  const saveQuickEdit = async () => {
+    if (!editingQuick) return;
+    const text = editingQuick.text.trim();
+    if (!text) return;
+    const next = quickNotes.map((entry) =>
+      entry.id === editingQuick.id ? { ...entry, text } : entry,
+    );
+    setEditingQuick(null);
+    await commitQuick(next);
   };
 
   const closeNote = useCallback(async () => {
@@ -471,38 +512,6 @@ export function NotesView({ workspace, active, onOpenSource, resetSignal }: Note
             </div>
           )}
 
-          {activeQuickNotes.length > 0 || archivedQuickNotes.length > 0 ? (
-            <section className="quick-notes">
-              <div className="quick-notes__head">
-                <Zap size={15} />
-                <strong>{t.documents.quickNotes}</strong>
-                <span className="quick-notes__hint">{t.documents.quickNotesHint}</span>
-                <button
-                  type="button"
-                  className="btn btn--ghost"
-                  onClick={() => onOpenSource(`${workspace}/${QUICK_CAPTURE_RELATIVE_PATH}`)}
-                >
-                  {t.documents.openQuickNotes}
-                </button>
-              </div>
-              {activeQuickNotes.length > 0 ? (
-                <div className="quick-notes__list">
-                  {activeQuickNotes.slice(0, 6).map((entry) => (
-                    <div key={entry.id} className="quick-note">
-                      <span>{entry.text}</span>
-                      <small>{new Date(entry.createdAt).toLocaleDateString(locale)}</small>
-                    </div>
-                  ))}
-                </div>
-              ) : null}
-              {archivedQuickNotes.length > 0 ? (
-                <small className="quick-notes__archived">
-                  {t.plugins.quickCapture.showArchived(archivedQuickNotes.length)}
-                </small>
-              ) : null}
-            </section>
-          ) : null}
-
           <SegmentedTabs
             label={t.nav.notes}
             tabs={[
@@ -522,9 +531,129 @@ export function NotesView({ workspace, active, onOpenSource, resetSignal }: Note
                 count: doneNotes.length,
                 onSelect: () => setTab("done"),
               },
+              {
+                id: "quick",
+                label: t.documents.quickNotes,
+                icon: Zap,
+                active: tab === "quick",
+                count: quickNotes.length,
+                onSelect: () => setTab("quick"),
+              },
             ]}
           />
 
+          {tab === "quick" ? (
+            <section className="quick-notes">
+              <div className="quick-notes__head">
+                <Zap size={15} />
+                <strong>{t.documents.quickNotes}</strong>
+                <span className="quick-notes__hint">{t.documents.quickNotesHint}</span>
+                <button
+                  type="button"
+                  className="btn btn--ghost"
+                  onClick={() => onOpenSource(`${workspace}/${QUICK_CAPTURE_RELATIVE_PATH}`)}
+                >
+                  {t.documents.openQuickNotes}
+                </button>
+              </div>
+              {quickNotes.length === 0 ? (
+                <p className="quick-notes__empty">{t.documents.quickNotesEmpty}</p>
+              ) : null}
+              <div className="quick-notes__list">
+                {activeQuickNotes.map((entry) => (
+                  <div key={entry.id} className="quick-note quick-note--row">
+                    {editingQuick?.id === entry.id ? (
+                      <>
+                        <input
+                          className="input"
+                          value={editingQuick.text}
+                          autoFocus
+                          onChange={(event) =>
+                            setEditingQuick({ id: entry.id, text: event.target.value })
+                          }
+                          onKeyDown={(event) => {
+                            if (event.key === "Enter") void saveQuickEdit();
+                            if (event.key === "Escape") setEditingQuick(null);
+                          }}
+                        />
+                        <button
+                          type="button"
+                          className="block__icon"
+                          title={t.common.confirm}
+                          aria-label={t.common.confirm}
+                          onClick={() => void saveQuickEdit()}
+                        >
+                          <Check size={13} />
+                        </button>
+                        <button
+                          type="button"
+                          className="block__icon"
+                          title={t.common.cancel}
+                          aria-label={t.common.cancel}
+                          onClick={() => setEditingQuick(null)}
+                        >
+                          <X size={13} />
+                        </button>
+                      </>
+                    ) : (
+                      <>
+                        <span className="quick-note__text">{entry.text}</span>
+                        <small>{new Date(entry.createdAt).toLocaleDateString(locale)}</small>
+                        <button
+                          type="button"
+                          className="block__icon"
+                          title={t.common.edit}
+                          aria-label={t.common.edit}
+                          onClick={() => setEditingQuick({ id: entry.id, text: entry.text })}
+                        >
+                          <Pencil size={13} />
+                        </button>
+                        <button
+                          type="button"
+                          className="block__icon"
+                          title={t.plugins.quickCapture.archive}
+                          aria-label={t.plugins.quickCapture.archive}
+                          onClick={() =>
+                            void commitQuick(setQuickCaptureNoteArchived(quickNotes, entry.id, true))
+                          }
+                        >
+                          <Archive size={13} />
+                        </button>
+                      </>
+                    )}
+                  </div>
+                ))}
+              </div>
+              {archivedQuickNotes.length > 0 ? (
+                <>
+                  <h3 className="quick-notes__sub">{t.plugins.quickCapture.archived}</h3>
+                  <div className="quick-notes__list">
+                    {archivedQuickNotes.map((entry) => (
+                      <div
+                        key={entry.id}
+                        className="quick-note quick-note--row quick-note--archived"
+                      >
+                        <span className="quick-note__text">{entry.text}</span>
+                        <small>{new Date(entry.createdAt).toLocaleDateString(locale)}</small>
+                        <button
+                          type="button"
+                          className="block__icon"
+                          title={t.plugins.quickCapture.restore}
+                          aria-label={t.plugins.quickCapture.restore}
+                          onClick={() =>
+                            void commitQuick(setQuickCaptureNoteArchived(quickNotes, entry.id, false))
+                          }
+                        >
+                          <RotateCcw size={13} />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                </>
+              ) : null}
+            </section>
+          ) : (
+            <>
           {loading && <div className="split__hint">{t.list.loading}</div>}
           {!loading && error && (
             <EmptyState icon={StickyNote} title={t.list.errorTitle} body={error} />
@@ -703,6 +832,8 @@ export function NotesView({ workspace, active, onOpenSource, resetSignal }: Note
             >
               {t.documents.notesMore} ({filteredNotes.length - limit})
             </button>
+          )}
+            </>
           )}
         </div>
       </div>

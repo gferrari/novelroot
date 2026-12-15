@@ -269,7 +269,7 @@ export const en: Dictionary = {
       aria: "Pomodoro timer",
     },
     quickCapture: {
-      name: "Quick Capture",
+      name: "Quick notes",
       description: "Short notes saved to notes/quick-capture.md in the active project.",
       placeholder: "Write a quick idea…",
       add: "Add note",
@@ -282,6 +282,11 @@ export const en: Dictionary = {
       restore: "Restore note",
       archived: "Archived",
       active: "Active",
+      more: (count: number) => `+${count} more in Notes`,
+      settings: {
+        sidebarLimit: "Notes shown in the sidebar",
+        sidebarLimitHint: "Between 1 and 10; the rest stay in the Quick notes tab.",
+      },
       showArchived: (count: number) => `Show ${count} archived ${count === 1 ? "note" : "notes"}`,
       showActive: "Show active notes",
       empty: "There are no quick notes yet.",
@@ -636,6 +641,7 @@ export const en: Dictionary = {
     notesDone: "Done",
     quickNotes: "Quick notes",
     quickNotesHint: "Quick captures, kept apart from your working notes.",
+    quickNotesEmpty: "No quick notes yet.",
     openQuickNotes: "Open file",
     notesDoneEmpty: "No resolved notes yet.",
     goToScene: "Go to scene",

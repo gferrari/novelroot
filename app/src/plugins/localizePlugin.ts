@@ -70,6 +70,11 @@ export function localizePlugin(plugin: PluginDefinition, t: Dictionary): PluginD
       ...plugin,
       name: t.plugins.quickCapture.name,
       description: t.plugins.quickCapture.description,
+      settings: plugin.settings?.map((field) => ({
+        ...field,
+        label: t.plugins.quickCapture.settings.sidebarLimit,
+        hint: t.plugins.quickCapture.settings.sidebarLimitHint,
+      })),
     };
   }
   return plugin;

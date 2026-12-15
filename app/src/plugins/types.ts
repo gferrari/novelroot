@@ -22,6 +22,15 @@ export type PluginSettingField =
       hint?: string;
       defaultValue: string;
       options: readonly PluginSelectOption[];
+    }
+  | {
+      kind: "number";
+      key: string;
+      label: string;
+      hint?: string;
+      defaultValue: number;
+      min?: number;
+      max?: number;
     };
 
 export type PluginSettingValues = Record<string, PluginSettingValue>;

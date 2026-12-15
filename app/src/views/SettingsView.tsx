@@ -123,6 +123,25 @@ function PluginSettingControl({
     );
   }
 
+  if (field.kind === "number") {
+    const numeric = Number(
+      typeof value === "string" && value.trim() ? value : field.defaultValue,
+    );
+    return (
+      <label className="settings-plugin__setting">
+        {copy}
+        <input
+          className="input settings-number"
+          type="number"
+          min={field.min}
+          max={field.max}
+          value={Number.isFinite(numeric) ? numeric : field.defaultValue}
+          onChange={(event) => setSetting(pluginId, field.key, event.target.value)}
+        />
+      </label>
+    );
+  }
+
   const selected =
     typeof value === "string" && field.options.some((option) => option.value === value)
       ? value

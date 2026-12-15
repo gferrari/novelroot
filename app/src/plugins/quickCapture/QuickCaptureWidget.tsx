@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Archive,
   Check,
@@ -35,7 +35,7 @@ function formatNoteTime(value: string, locale: Locale): string {
   }).format(date);
 }
 
-export function QuickCaptureWidget({ workspace }: PluginWidgetProps) {
+export function QuickCaptureWidget({ workspace, settings }: PluginWidgetProps) {
   const { t, locale } = useI18n();
   const errorMessage = useBackendErrorFormatter();
   const confirm = useConfirm();
@@ -48,6 +48,15 @@ export function QuickCaptureWidget({ workspace }: PluginWidgetProps) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const path = `${workspace}/${QUICK_CAPTURE_RELATIVE_PATH}`;
+  const draftRef = useRef<HTMLTextAreaElement>(null);
+
+  // Grow with the text up to a few lines, so a longer capture stays readable.
+  useEffect(() => {
+    const element = draftRef.current;
+    if (!element) return;
+    element.style.height = "auto";
+    element.style.height = `${Math.min(element.scrollHeight, 120)}px`;
+  }, [draft]);
 
   const reload = useCallback(async () => {
     setLoading(true);
@@ -104,7 +113,10 @@ export function QuickCaptureWidget({ workspace }: PluginWidgetProps) {
 
   const active = useMemo(() => notes.filter((note) => !note.archived), [notes]);
   const archived = useMemo(() => notes.filter((note) => note.archived), [notes]);
-  const visible = showArchived ? archived : active;
+  // The sidebar shows a few; the rest stay in the file and in the Notes tab.
+  const sidebarLimit = Math.min(10, Math.max(1, Number(settings.sidebarLimit) || 5));
+  const visible = showArchived ? archived : active.slice(0, sidebarLimit);
+  const hiddenCount = showArchived ? 0 : active.length - visible.length;
 
   const add = () => {
     const text = draft.trim();
@@ -153,11 +165,14 @@ export function QuickCaptureWidget({ workspace }: PluginWidgetProps) {
       </header>
 
       <div className="quick-capture-widget__add">
-        <input
+        <textarea
+          ref={draftRef}
+          rows={1}
           value={draft}
           onChange={(event) => setDraft(event.target.value)}
           onKeyDown={(event) => {
-            if (event.key !== "Enter") return;
+            // Enter adds; Shift+Enter keeps a line break.
+            if (event.key !== "Enter" || event.shiftKey) return;
             event.preventDefault();
             add();
           }}
@@ -210,6 +225,10 @@ export function QuickCaptureWidget({ workspace }: PluginWidgetProps) {
           ))
         )}
       </div>
+
+      {hiddenCount > 0 && (
+        <span className="quick-capture-widget__more">{t.plugins.quickCapture.more(hiddenCount)}</span>
+      )}
 
       {showArchived && archived.length > 0 && (
         <button type="button" className="quick-capture-widget__clear" onClick={() => void clearArchived()} disabled={busy || loading}>

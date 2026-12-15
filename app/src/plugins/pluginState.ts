@@ -14,7 +14,8 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 export function defaultsForPlugin(definition: PluginDefinition): Record<string, PluginSettingValue> {
   const settings: Record<string, PluginSettingValue> = {};
   for (const field of definition.settings ?? []) {
-    settings[field.key] = field.defaultValue;
+    settings[field.key] =
+      field.kind === "number" ? String(field.defaultValue) : field.defaultValue;
   }
   return settings;
 }
@@ -36,6 +37,9 @@ function isValidSettingValue(
   value: unknown,
 ): value is PluginSettingValue {
   if (field.kind === "boolean") return typeof value === "boolean";
+  if (field.kind === "number") {
+    return typeof value === "string" && value.trim() !== "" && Number.isFinite(Number(value));
+  }
   return (
     typeof value === "string" && field.options.some((option) => option.value === value)
   );
