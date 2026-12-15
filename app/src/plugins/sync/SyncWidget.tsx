@@ -46,6 +46,7 @@ export function SyncWidget({ workspace }: PluginWidgetProps) {
   const [password, setPassword] = useState("");
   const [hasSecret, setHasSecret] = useState(false);
   const [secretFailed, setSecretFailed] = useState(false);
+  const [storeInProject, setStoreInProject] = useState(false);
   const [busy, setBusy] = useState<"none" | "saving" | "testing" | "syncing" | "dry" | "listing" | "downloading">("none");
   const [progress, setProgress] = useState("");
   const [liveOps, setLiveOps] = useState<string[]>([]);
@@ -68,6 +69,7 @@ export function SyncWidget({ workspace }: PluginWidgetProps) {
     void loadSyncConfig(workspace)
       .then(async (next) => {
         setConfig(next);
+        setStoreInProject(Boolean(next.remote.password?.trim()));
         setHasSecret(await secretHas(next.remote.secretRef, next.remote.host).catch(() => false));
         if (next.remote.host.trim()) {
           // Ask the server for its manifest; never derive a file count from
@@ -104,7 +106,7 @@ export function SyncWidget({ workspace }: PluginWidgetProps) {
       setError(t.plugins.sync.required);
       return null;
     }
-    if (!hasSecret && !password.trim()) {
+    if (storeInProject ? !password.trim() && !(remote.password ?? "").trim() : !hasSecret && !password.trim()) {
       setError(t.plugins.sync.passwordMissing);
       return null;
     }
@@ -118,19 +120,33 @@ export function SyncWidget({ workspace }: PluginWidgetProps) {
           host: remote.host.trim(),
           user: remote.user.trim(),
           root,
+          // Only kept when the OS keychain is not an option on this PC.
+          password: storeInProject ? password.trim() || (remote.password ?? "") : "",
         },
       });
+      if (storeInProject) {
+        setPassword("");
+        setSecretFailed(false);
+        setConfig(next);
+        setMessage(t.plugins.sync.passwordInProject);
+        return next;
+      }
       if (password.trim()) {
+        let secretError = "";
         try {
           await secretSet(next.remote.secretRef, password);
-        } catch {
-          // The netrc fallback can still provide the password.
+        } catch (reason) {
+          secretError = reason instanceof Error ? reason.message : String(reason);
         }
         if (!(await secretHas(next.remote.secretRef, next.remote.host))) {
-          // The netrc import only shows up after this failure: for a normal
+          // The fallbacks only show up after this failure: for a normal
           // user the password simply has to be saved again.
           setSecretFailed(true);
-          throw new Error(t.plugins.sync.passwordNotStored);
+          throw new Error(
+            secretError
+              ? `${t.plugins.sync.passwordNotStored} ${secretError}`
+              : t.plugins.sync.passwordNotStored,
+          );
         }
         setPassword("");
         setHasSecret(true);
@@ -276,8 +292,16 @@ export function SyncWidget({ workspace }: PluginWidgetProps) {
   async function forgetPassword() {
     if (!config) return;
     await secretDelete(config.remote.secretRef);
+    if (config.remote.password) {
+      const next = await saveSyncConfig(workspace, {
+        ...config,
+        remote: { ...config.remote, password: "" },
+      });
+      setConfig(next);
+    }
     setHasSecret(false);
     setSecretFailed(false);
+    setStoreInProject(false);
     setPassword("");
     setMessage(t.plugins.sync.passwordDeleted);
   }
@@ -416,12 +440,12 @@ export function SyncWidget({ workspace }: PluginWidgetProps) {
                               className="input"
                               type="password"
                               value={password}
-                              placeholder={hasSecret ? "••••••••" : ""}
+                              placeholder={hasSecret || config.remote.password ? "••••••••" : ""}
                               autoCapitalize="none"
                               autoCorrect="off"
                               onChange={(event) => setPassword(event.target.value)}
                             />
-                            {hasSecret ? (
+                            {hasSecret || config.remote.password ? (
                               <button type="button" className="sync-link" onClick={() => void forgetPassword()}>
                                 {t.plugins.sync.forget}
                               </button>
@@ -434,11 +458,23 @@ export function SyncWidget({ workspace }: PluginWidgetProps) {
                           <small>
                             {hasSecret
                               ? t.plugins.sync.passwordSaved
-                              : secretFailed
-                                ? t.plugins.sync.netrcHint
-                                : t.plugins.sync.passwordMissing}
+                              : config.remote.password
+                                ? t.plugins.sync.passwordInProject
+                                : secretFailed
+                                  ? t.plugins.sync.netrcHint
+                                  : t.plugins.sync.passwordMissing}
                           </small>
                         </label>
+                        {secretFailed || config.remote.password ? (
+                          <label className="sync-remember sync-field--wide">
+                            <input
+                              type="checkbox"
+                              checked={storeInProject}
+                              onChange={(event) => setStoreInProject(event.target.checked)}
+                            />
+                            <span>{t.plugins.sync.storeInProject}</span>
+                          </label>
+                        ) : null}
                         <label className="sync-field sync-field--wide">
                           <span>{t.plugins.sync.root}</span>
                           <input

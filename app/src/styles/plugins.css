@@ -620,6 +620,19 @@ html[data-motion="off"] .quick-capture-widget {
   flex: 0 0 auto;
 }
 
+/* Opt-in fallback when the OS keychain is unavailable on this PC. */
+.sync-remember {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-muted);
+  font-size: 10.5px;
+}
+
+.sync-remember input {
+  accent-color: var(--accent);
+}
+
 .sync-progress {
   display: flex;
   flex-direction: column;

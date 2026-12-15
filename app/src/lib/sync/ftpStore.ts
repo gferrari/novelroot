@@ -10,6 +10,8 @@ export type FtpRemoteConfig = {
   root: string;
   secure: "none" | "explicit" | "implicit";
   secretRef: string;
+  /** Plain-text password kept in the project when the OS keychain fails. */
+  password?: string;
   timeoutMs: number;
 };
 

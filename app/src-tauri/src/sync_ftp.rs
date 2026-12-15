@@ -32,6 +32,10 @@ pub struct FtpRemoteConfig {
     pub secure: String,
     #[serde(default)]
     pub secret_ref: String,
+    /// Password kept in the project file when the OS keychain is unavailable.
+    /// `.novelroot` is excluded from sync, so it never leaves the machine.
+    #[serde(default)]
+    pub password: String,
     #[serde(default = "default_timeout")]
     pub timeout_ms: u64,
 }
@@ -101,6 +105,7 @@ impl Default for FtpRemoteConfig {
             root: String::new(),
             secure: default_secure(),
             secret_ref: String::new(),
+            password: String::new(),
             timeout_ms: default_timeout(),
         }
     }
@@ -372,6 +377,9 @@ fn password_for(config: &FtpRemoteConfig) -> Result<String, String> {
         if let Ok(password) = entry.get_password() {
             return Ok(password);
         }
+    }
+    if !config.password.is_empty() {
+        return Ok(config.password.clone());
     }
     if let Some(password) = read_netrc_password(&config.host)? {
         return Ok(password);
