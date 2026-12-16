@@ -341,7 +341,7 @@ export const en: Dictionary = {
       doneWithErrors: "Finished with errors.",
       conflict: "Conflicts",
       conflictHint:
-        "The remote copy won and your version was saved under .novelroot/conflicts. Nothing was lost.",
+        "Your local file was left untouched and the remote version was saved under .novelroot/conflicts. Nothing was lost.",
       operations: "Operations",
       noOperations: "No changes.",
       close: "Close",

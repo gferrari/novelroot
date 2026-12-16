@@ -137,18 +137,23 @@ export async function runDesktopSync(
 
     let nextConfig = config;
     // A dry run must not touch the local state or the saved config.
-    if (!dryRun && result.report.ok) {
+    if (!dryRun) {
+      // Persist the base for every operation that actually succeeded, even if
+      // another item failed. Otherwise downloaded/uploaded files stay with no
+      // base entry and become false conflicts after a local edit.
       await writeWorkspaceText(workspace, `${LOCAL_SYNC_DIR}/state.json`, serializeState(result.state));
-      config = {
-        ...config,
-        workspaceId: result.manifest.workspaceId,
-        remote: {
-          ...config.remote,
-          secretRef: config.remote.secretRef || `sync:${result.manifest.workspaceId}`,
-        },
-        lastSyncAt: result.report.finishedAt,
-      };
-      nextConfig = await saveSyncConfig(workspace, config);
+      if (result.report.ok) {
+        config = {
+          ...config,
+          workspaceId: result.manifest.workspaceId,
+          remote: {
+            ...config.remote,
+            secretRef: config.remote.secretRef || `sync:${result.manifest.workspaceId}`,
+          },
+          lastSyncAt: result.report.finishedAt,
+        };
+        nextConfig = await saveSyncConfig(workspace, config);
+      }
     }
 
     return {

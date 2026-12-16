@@ -132,7 +132,9 @@ async function refreshManifestWithRemoteSizes(
       delete manifest.files[path];
       continue;
     }
-    if (stat.size === entry.size) continue;
+    const mtimeChanged =
+      entry.mtimeMs !== null && stat.mtimeMs !== null && stat.mtimeMs !== entry.mtimeMs;
+    if (stat.size === entry.size && !mtimeChanged) continue;
     const data = await options.remote.read(path);
     const sha = await sha256Hex(data);
     manifest.files[path] = {
@@ -333,37 +335,47 @@ export async function syncProject(options: SyncOptions): Promise<SyncResult> {
     report.errors.push(`${item.path}: ${error instanceof Error ? error.message : String(error)}`);
   };
 
-  const applyDownload = async (item: PlanItem, conflict: boolean) => {
+  const readRemoteFile = async (item: PlanItem) => {
     const entry = nextManifest.files[item.path];
     if (!entry) throw new Error("El manifiesto no tiene el archivo remoto.");
-    progress({
-      phase: conflict ? "conflict" : "download",
-      path: item.path,
-    });
     const data = await options.remote.read(item.path);
     const actual = await sha256Hex(data);
     if (actual !== entry.sha256) {
       throw new Error("El archivo remoto cambió mientras se descargaba.");
     }
-    if (conflict && options.dryRun !== true) {
-      const localData = await options.local.read(item.path);
-      const path = await options.local.writeConflict(
-        conflictName(item.path, options.deviceId || "mobile", now()),
-        localData,
-        options.deviceId,
-      );
-      report.conflicts.push(path);
-    }
+    return { data, actual, entry };
+  };
+
+  const applyDownload = async (item: PlanItem) => {
+    progress({ phase: "download", path: item.path });
+    const { data, actual, entry } = await readRemoteFile(item);
     if (options.dryRun !== true) {
       await options.local.write(item.path, data);
       updateBase(state, item.path, actual, entry.rev, now());
     }
+    report.operations.push({ path: item.path, action: "download" });
+  };
+
+  const applyConflict = async (item: PlanItem) => {
+    progress({ phase: "conflict", path: item.path });
+    const { data, actual, entry } = await readRemoteFile(item);
+    if (options.dryRun !== true) {
+      const path = await options.local.writeConflict(
+        conflictName(item.path, "remote", now()),
+        data,
+        "remote",
+      );
+      report.conflicts.push(path);
+      // Never overwrite local work on a conflict. Preserve the remote copy in
+      // .novelroot/conflicts and record its hash as the base so the next sync
+      // uploads the local version instead of treating it as unknown forever.
+      updateBase(state, item.path, actual, entry.rev, now());
+    }
     report.operations.push({
       path: item.path,
-      action: conflict ? "conflict" : "download",
-      detail: conflict ? "se conservó la copia local" : undefined,
+      action: "conflict",
+      detail: "se conservó la copia remota; el archivo local quedó intacto",
     });
-    remoteMutated = false;
   };
 
   const applyUpload = async (item: PlanItem) => {
@@ -394,14 +406,14 @@ export async function syncProject(options: SyncOptions): Promise<SyncResult> {
 
   await runPool(downloads, async (item) => {
     try {
-      await applyDownload(item, false);
+      await applyDownload(item);
     } catch (error) {
       fail(item, error);
     }
   });
   await runPool(conflicts, async (item) => {
     try {
-      await applyDownload(item, true);
+      await applyConflict(item);
     } catch (error) {
       fail(item, error);
     }
@@ -454,32 +466,63 @@ export async function syncProject(options: SyncOptions): Promise<SyncResult> {
 
   // Parallel transfers finish out of order: keep the report deterministic.
   report.operations.sort((left, right) => left.path.localeCompare(right.path, "en"));
-  state.lastSyncAt = now().toISOString();
+  let manifestWriteOk = true;
 
-  if (options.dryRun !== true && report.ok) {
+  if (options.dryRun !== true) {
     const nameChanged = nextManifest.workspaceName !== options.workspaceName;
-    // Downloads and local conflicts do not change the remote index: rewriting
-    // (and re-uploading) the manifest for them was a wasted round trip.
-    if (remoteMutated || manifestDirty || manifest.rev === 0 || nameChanged) {
+    // Publish the index whenever a remote mutation or manifest correction
+    // happened — even if some item failed. Successful operations must be
+    // indexed now, or the next sync will misread those remote files.
+    const shouldPublishManifest =
+      remoteMutated || manifestDirty || manifest.rev === 0 || nameChanged;
+    if (shouldPublishManifest) {
       const previous = await manifestSha256(manifest);
-      nextManifest.rev = manifest.rev + 1;
-      nextManifest.previous = previous;
-      nextManifest.updatedAt = now().toISOString();
-      nextManifest.updatedBy = options.deviceId;
-      nextManifest.workspaceName = options.workspaceName;
+      const candidate: SyncManifest = {
+        ...nextManifest,
+        rev: manifest.rev + 1,
+        previous,
+        updatedAt: now().toISOString(),
+        updatedBy: options.deviceId,
+        workspaceName: options.workspaceName,
+      };
       options.onProgress?.({ phase: "manifest", message: "Publicando el manifiesto" });
       try {
-        await options.remote.write(MANIFEST_PATH, new TextEncoder().encode(serializeManifest(nextManifest)));
+        // Compare-and-swap: never overwrite a manifest that another device
+        // published while this sync was running.
+        const latestEntry = await options.remote.stat(MANIFEST_PATH);
+        if (latestEntry && manifest.rev !== 0) {
+          const latest = parseManifest(
+            new TextDecoder().decode(await options.remote.read(MANIFEST_PATH)),
+          );
+          if (latest.rev !== manifest.rev) {
+            throw new Error(
+              `el manifiesto cambió en el servidor (rev ${latest.rev}, se esperaba ${manifest.rev})`,
+            );
+          }
+        }
+        await options.remote.write(
+          MANIFEST_PATH,
+          new TextEncoder().encode(serializeManifest(candidate)),
+        );
+        nextManifest.rev = candidate.rev;
+        nextManifest.previous = candidate.previous;
+        nextManifest.updatedAt = candidate.updatedAt;
+        nextManifest.updatedBy = candidate.updatedBy;
+        nextManifest.workspaceName = candidate.workspaceName;
       } catch (error) {
         report.ok = false;
         report.errors.push(`manifest: ${error instanceof Error ? error.message : String(error)}`);
+        manifestWriteOk = false;
       }
     }
-    if (report.ok) {
+    if (manifestWriteOk) {
       state.lastManifestRev = nextManifest.rev;
       state.lastManifestSha256 = await manifestSha256(nextManifest);
       state.workspaceId = nextManifest.workspaceId;
     }
+    // A failed sync may still have applied some operations; service saves the
+    // partial base state but only a fully successful sync updates lastSyncAt.
+    if (report.ok) state.lastSyncAt = now().toISOString();
   }
 
   report.manifestRev = nextManifest.rev;

@@ -346,7 +346,7 @@ export const es = {
       doneWithErrors: "Terminó con errores.",
       conflict: "Hay conflictos",
       conflictHint:
-        "El remoto ganó y tu versión quedó guardada en .novelroot/conflicts. Nada se perdió.",
+        "Tu archivo local quedó intacto y la versión remota se guardó en .novelroot/conflicts. Nada se perdió.",
       operations: "Operaciones",
       noOperations: "No había cambios.",
       close: "Cerrar",

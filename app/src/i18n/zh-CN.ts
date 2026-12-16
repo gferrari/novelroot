@@ -333,7 +333,7 @@ export const zhCN: Dictionary = {
       done: "同步完成。",
       doneWithErrors: "同步结束，但有错误。",
       conflict: "存在冲突",
-      conflictHint: "远程版本胜出，你的版本保存在 .novelroot/conflicts 中。没有丢失内容。",
+      conflictHint: "本地文件保持不变，远程版本保存在 .novelroot/conflicts 中。没有丢失内容。",
       operations: "操作",
       noOperations: "没有变化。",
       close: "关闭",
