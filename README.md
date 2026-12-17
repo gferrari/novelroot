@@ -1,8 +1,8 @@
 # NovelRoot
 
-**Alpha 0.1.0-alpha.7 — active development.**
+**Alpha 0.1.0-alpha.8 — active development.**
 
-[Download the Windows x64 portable build](https://github.com/gferrari/novelroot/releases/tag/v0.1.0-alpha.7)
+[Download the Windows x64 portable build](https://github.com/gferrari/novelroot/releases/tag/v0.1.0-alpha.8)
 
 A local-first desktop workspace for visual novels, built on plain Markdown. Bible, structure,
 script with anchored reading notes, cast, locations, documents and Media share the same

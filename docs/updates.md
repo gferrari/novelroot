@@ -18,8 +18,8 @@ Se puede cambiar sin recompilar con `localStorage["novelroot.update.url"]`, úti
 
 ```json
 {
-  "version": "0.1.0-alpha.7",
-  "url": "https://gferrari.dev/novelroot/updates/novelroot-0.1.0-alpha.7.exe",
+  "version": "0.1.0-alpha.8",
+  "url": "https://gferrari.dev/novelroot/updates/novelroot-0.1.0-alpha.8.exe",
   "sha256": "…",
   "size": 12345678,
   "notes": "Notas cortas que se muestran en el diálogo."

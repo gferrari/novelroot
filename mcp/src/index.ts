@@ -12,7 +12,7 @@ async function main(): Promise<void> {
     console.log(JSON.stringify({
       ready: true,
       name: "novelroot",
-      version: "0.1.0-alpha.7",
+      version: "0.1.0-alpha.8",
       workspace: fs.root,
     }));
     return;
