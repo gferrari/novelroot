@@ -1,5 +1,5 @@
 import type { LocalArchive, LocalFile, LocalStore } from "./types";
-import { isBinaryPath, isSyncablePath, normalizeRelativePath } from "./paths";
+import { isBinaryPath, isResolvedNote, isSyncablePath, normalizeRelativePath } from "./paths";
 import { base64ToBytes, bytesToBase64, sha256Hex, utf8Encode, utf8Decode } from "./hash";
 import {
   archiveFile,
@@ -98,6 +98,7 @@ export function desktopLocalStore(workspace: string): LocalStore {
             continue;
           }
           const doc = await readText(absolute);
+          if (isResolvedNote(relative, doc.content)) continue;
           const data = utf8Encode(doc.content);
           out.push({
             path: normalizeRelativePath(relative),

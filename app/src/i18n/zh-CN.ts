@@ -867,7 +867,7 @@ export const zhCN: Dictionary = {
     confirmScene: "场景及其剧本将归档到 _archivo/。是否继续？",
     confirmCharacter: "角色卡片及文风卡将归档到 _archivo/。是否继续？",
     confirmLocation: "地点将归档到 _archivo/。是否继续？",
-    confirmNote: "笔记将归档到 _archivo/。是否继续？",
+    confirmNote: "笔记将被删除。是否继续？",
     confirmDocument: "文档将归档到 _archivo/。是否继续？",
   },
   images: {

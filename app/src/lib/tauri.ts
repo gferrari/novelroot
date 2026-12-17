@@ -122,6 +122,16 @@ export async function writeNewBinary(path: string, base64: string): Promise<Bina
   );
 }
 
+export async function deleteFile(path: string, workspace: string): Promise<void> {
+  if (!isDesktop()) {
+    throw new BackendError(
+      "desktopOnly",
+      "Eliminar sin archivo está disponible en la app de escritorio.",
+    );
+  }
+  await enqueueWrite(path, () => invokeCommand<void>("delete_file", { path, workspace }));
+}
+
 export async function archiveFile(path: string, workspace: string): Promise<string> {
   const mtimeMs = isDesktop()
     ? await invokeCommand<number>("file_mtime", { path }).catch(() => undefined)

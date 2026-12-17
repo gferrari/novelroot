@@ -906,7 +906,7 @@ export const es = {
     confirmScene: "Se va a archivar la escena y su guion en _archivo/. ¿Continuar?",
     confirmCharacter: "Se va a archivar la ficha y su hoja de voz en _archivo/. ¿Continuar?",
     confirmLocation: "Se va a archivar el lugar en _archivo/. ¿Continuar?",
-    confirmNote: "Se va a archivar la nota en _archivo/. ¿Continuar?",
+    confirmNote: "La nota se va a eliminar. ¿Continuar?",
     confirmDocument: "Se va a archivar el documento en _archivo/. ¿Continuar?",
   },
   images: {

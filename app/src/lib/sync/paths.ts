@@ -1,4 +1,5 @@
 /** Sync scope and path rules shared by the desktop plugin and the mobile app. */
+import { parseFrontMatter } from "../../../../core/src/frontmatter.ts";
 
 /** Files under this folder are edited on both devices, so deletes propagate. */
 export const SHARED_PREFIX = "notes/";
@@ -111,6 +112,16 @@ export function isSyncablePath(path: string): boolean {
   // audio/ carries only compressed voice audio, never Markdown.
   if (segments[0].toLowerCase() === "audio") return /\.(ogg|opus)$/i.test(name);
   return /\.md$/i.test(name) || name === "novelroot.json" || name === "novelmark.json";
+}
+
+/**
+ * Resolved reading notes stay local on the desktop: the sync ignores them so
+ * the next sync removes any stale remote copy without uploading `done` notes.
+ */
+export function isResolvedNote(path: string, content: string): boolean {
+  const normalized = normalizeRelativePath(path);
+  if (!normalized.startsWith(SHARED_PREFIX) || !/\.md$/i.test(normalized)) return false;
+  return parseFrontMatter(content).data.status?.trim().toLowerCase() === "done";
 }
 
 export function sortPaths(paths: Iterable<string>): string[] {

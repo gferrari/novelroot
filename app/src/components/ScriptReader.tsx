@@ -44,7 +44,7 @@ import {
   type ReadingNote,
 } from "../lib/scriptAnchors";
 import { scriptNeighbors, scriptReadingOrder, type ScriptReadingItem } from "../lib/scriptList";
-import { listDir, readMediaAsset } from "../lib/tauri";
+import { deleteFile, listDir, readMediaAsset } from "../lib/tauri";
 import {
   ttsAudioUrl,
   ttsGenerateScene,
@@ -60,7 +60,6 @@ import {
 import { normalizeSpeakerName, speakerColor } from "../lib/speakerLabels";
 import { slugify, uniqueId } from "../lib/schema/document";
 import {
-  archiveEntityFile,
   createEntityFile,
   listEntities,
   loadEntity,
@@ -656,7 +655,7 @@ export function ScriptReader({
     setOpenNoteBusy(true);
     setOpenNoteError(null);
     try {
-      await archiveEntityFile(notePathFor(openNoteNote.id), workspace);
+      await deleteFile(notePathFor(openNoteNote.id), workspace);
       setOpenNote(null);
       await reloadNotes();
     } catch (reason) {

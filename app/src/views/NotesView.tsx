@@ -35,7 +35,6 @@ import { useI18n } from "../i18n/useI18n";
 import { shouldFlushEditorBlur } from "../lib/editorBlur";
 import { slugify, uniqueId } from "../lib/schema/document";
 import {
-  archiveEntityFile,
   createEntityFile,
   listEntities,
   type EntitySummary,
@@ -44,7 +43,7 @@ import { localizeOptions } from "../lib/schema/localizeSchema";
 import { NOTE_STATUS_OPTIONS } from "../lib/schema/schemas";
 import { useWorkspaceSchemas } from "../lib/schema/WorkspaceSchemaProvider";
 import { useStatus } from "../state/status";
-import { readText, saveText, writeNewText, type FileDoc } from "../lib/tauri";
+import { deleteFile, readText, saveText, writeNewText, type FileDoc } from "../lib/tauri";
 import {
   parseQuickCaptureMarkdown,
   QUICK_CAPTURE_RELATIVE_PATH,
@@ -288,7 +287,7 @@ export function NotesView({ workspace, active, onOpenSource, resetSignal }: Note
     }
     setDeleteError(null);
     try {
-      await archiveEntityFile(`${workspace}/notes/${summary.id}.md`, workspace);
+      await deleteFile(`${workspace}/notes/${summary.id}.md`, workspace);
       await refresh();
     } catch (reason) {
       setDeleteError(errorMessage(reason));

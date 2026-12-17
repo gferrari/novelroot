@@ -3,6 +3,7 @@ import {
   BASE_FOLDER_MISSING_MESSAGE,
   isAudioPath,
   isBinaryPath,
+  isResolvedNote,
   isSharedPath,
   isSyncablePath,
   resolveFtpRoot,
@@ -74,6 +75,14 @@ describe("resolveFtpRoot", () => {
     expect(isBinaryPath("audio/tts/e1_1.ogg")).toBe(true);
     expect(isBinaryPath("script/e1_1.md")).toBe(false);
     expect(isSharedPath("media/characters/nora.png")).toBe(true);
+  });
+
+  it("keeps resolved reading notes local and out of sync", () => {
+    expect(isResolvedNote("notes/a.md", "---\nstatus: done\n---\n\n# A\n")).toBe(true);
+    expect(isResolvedNote("notes/a.md", "---\nstatus: \"done\"\n---\n\n# A\n")).toBe(true);
+    expect(isResolvedNote("notes/a.md", "---\nstatus: open\n---\n\n# A\n")).toBe(false);
+    expect(isResolvedNote("notes/quick-capture.md", "# Quick capture\n")).toBe(false);
+    expect(isResolvedNote("script/c1_01.md", "---\nstatus: done\n---\n")).toBe(false);
   });
 
   it("keeps the clear missing-base message", () => {

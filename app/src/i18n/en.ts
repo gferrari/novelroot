@@ -887,7 +887,7 @@ export const en: Dictionary = {
     confirmScene: "The scene and its script will be archived in _archivo/. Continue?",
     confirmCharacter: "The character sheet and voice sheet will be archived in _archivo/. Continue?",
     confirmLocation: "The location will be archived in _archivo/. Continue?",
-    confirmNote: "The note will be archived in _archivo/. Continue?",
+    confirmNote: "The note will be deleted. Continue?",
     confirmDocument: "The document will be archived in _archivo/. Continue?",
   },
   images: {

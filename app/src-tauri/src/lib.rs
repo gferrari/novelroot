@@ -773,6 +773,41 @@ fn archive_file(path: String, workspace: String) -> Result<String, String> {
     normal_absolute(&destination)
 }
 
+/// Deletes a file inside the workspace without keeping an archive copy.
+/// Used for notes the author explicitly discards.
+#[tauri::command]
+fn delete_file(path: String, workspace: String) -> Result<(), String> {
+    let requested = PathBuf::from(&path);
+    let root = fs::canonicalize(PathBuf::from(&workspace))
+        .map_err(|error| app_error_with_cause("workspaceInvalid", "No se pudo resolver el workspace.", error))?;
+    if !root.is_dir() {
+        return Err(app_error("workspaceInvalid", "El workspace no es una carpeta."));
+    }
+    let source = fs::canonicalize(&requested)
+        .map_err(|error| read_path_error("No se pudo resolver", &requested, error))?;
+    if !source.is_file() {
+        return Err(app_error("deleteInvalid", "Sólo se pueden eliminar archivos."));
+    }
+    if source == root || !source.starts_with(&root) {
+        return Err(app_path_error(
+            "pathOutsideWorkspace",
+            "El archivo queda fuera del workspace.",
+            &requested,
+        ));
+    }
+    let relative = source
+        .strip_prefix(&root)
+        .map_err(|_| app_error("pathOutsideWorkspace", "El archivo queda fuera del workspace."))?;
+    if archive_path_forbidden(relative) {
+        return Err(app_error(
+            "deleteForbidden",
+            "No se pueden eliminar archivos de source/ ni _archivo/.",
+        ));
+    }
+    fs::remove_file(&source)
+        .map_err(|error| path_error("deleteFailed", "No se pudo eliminar", &source, error))
+}
+
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct DirEntry {
@@ -1976,7 +2011,7 @@ mod tests {
             .join(MCP_SIDECAR);
 
         let runtime = check_mcp(&sidecar, &workspace).unwrap();
-        assert_eq!(runtime.version, "0.1.0-alpha.5");
+        assert_eq!(runtime.version, "0.1.0-alpha.6");
         assert_eq!(PathBuf::from(&runtime.workspace), workspace);
         assert!(PathBuf::from(&runtime.command).ends_with(MCP_SIDECAR));
     }
@@ -2392,7 +2427,7 @@ fn check_mcp(sidecar: &Path, workspace: &Path) -> Result<McpRuntime, String> {
     Ok(McpRuntime {
         command: normal_absolute(sidecar)?,
         workspace: normal_absolute(workspace)?,
-        version: check["version"].as_str().unwrap_or("0.1.0-alpha.5").to_string(),
+        version: check["version"].as_str().unwrap_or("0.1.0-alpha.6").to_string(),
     })
 }
 
@@ -2462,6 +2497,7 @@ pub fn run() {
             write_new_text,
             write_new_binary,
             archive_file,
+            delete_file,
             list_dir,
             open_workspace,
             open_project_folder,
