@@ -36,7 +36,7 @@ const INSTRUCTIONS = `NovelRoot MCP: operá el Markdown del proyecto de forma in
 
 export function createMcpServer(fs: NodeWorkspaceFileSystem): McpServer {
   const server = new McpServer(
-    { name: "novelroot", version: "0.1.0-alpha.5" },
+    { name: "novelroot", version: "0.1.0-alpha.6" },
     { instructions: INSTRUCTIONS },
   );
   const workspace = new WorkspaceService(fs);
