@@ -13,6 +13,7 @@ class FakeRemote implements RemoteStore {
   readonly failWrites = new Set<string>();
   readonly fileWrites: string[] = [];
   readonly manifestWrites: string[] = [];
+  listCalls = 0;
   private clock = 10_000;
 
   put(path: string, text: string, mtimeMs = 1_000): void {
@@ -53,6 +54,7 @@ class FakeRemote implements RemoteStore {
   }
 
   async list(directory: string): Promise<RemoteFile[]> {
+    this.listCalls += 1;
     const prefix = directory ? `${directory}/` : "";
     const direct = new Map<string, RemoteFile>();
     for (const [path, entry] of this.files) {
@@ -278,6 +280,39 @@ describe("syncProject resilience", () => {
     const doneSha = await sha256Hex(utf8Encode(doneText));
     expect(result.manifest.files["notes/x.md"]?.sha256).toBe(doneSha);
     expect(result.state.base["notes/x.md"]?.sha256).toBe(doneSha);
+    expect(result.manifest.rev).toBe(2);
+  });
+
+  it("fast mode uploads new notes without listing the whole remote tree", async () => {
+    const manifest = await makeManifest({ "notes/base.md": { data: "base" } });
+    const remote = new FakeRemote();
+    remote.put("notes/base.md", "base");
+    const local = new FakeLocal();
+    local.put("notes/base.md", "base");
+    local.put("notes/nueva-1.md", "uno");
+    local.put("notes/nueva-2.md", "dos");
+    const state = baseState();
+    state.base["notes/base.md"] = {
+      sha256: manifest.files["notes/base.md"].sha256,
+      rev: 1,
+      syncedAt: "2026-12-16T00:00:00.000Z",
+    };
+
+    const result = await syncProject({
+      local,
+      remote,
+      state,
+      manifest,
+      workspaceName: "Awakewood",
+      deviceId: "desktop-test",
+      verifyRemoteSizes: false,
+    });
+
+    expect(result.report.ok).toBe(true);
+    expect(remote.listCalls).toBe(0);
+    expect(remote.fileWrites.sort()).toEqual(["notes/nueva-1.md", "notes/nueva-2.md"]);
+    expect(result.manifest.files["notes/nueva-1.md"]).toBeTruthy();
+    expect(result.manifest.files["notes/nueva-2.md"]).toBeTruthy();
     expect(result.manifest.rev).toBe(2);
   });
 });

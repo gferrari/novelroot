@@ -130,7 +130,9 @@ export async function runDesktopSync(
       manifest: remoteManifest,
       workspaceName: await resolvedWorkspaceName(workspace, store),
       deviceId: desktopDeviceId(),
-      verifyRemoteSizes: true,
+      // Normal sync uses the manifest it just read (fast). A dry run still
+      // lists the remote tree so "Simular" doubles as the full check.
+      verifyRemoteSizes: dryRun,
       dryRun,
       onProgress,
     });
