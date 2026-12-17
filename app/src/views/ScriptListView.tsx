@@ -24,14 +24,25 @@ import { documentTitle } from "../lib/frontmatter";
 import { clearLastReading, readLastReading } from "../lib/lastReading";
 import { parseScript } from "../lib/scriptBlocks";
 import { parseScriptForReading } from "../lib/scriptReader";
-import { buildScriptList, countScriptWords, type ScriptListData } from "../lib/scriptList";
+import {
+  buildScriptList,
+  countScriptWords,
+  type ScriptListData,
+  type ScriptListRow,
+} from "../lib/scriptList";
 import { scriptChoicesFromBlocks } from "../lib/scriptMap";
 import { normalizeSpeakerName } from "../lib/speakerLabels";
 import { listEntities } from "../lib/schema/entity";
 import { SCENE_SCHEMA } from "../lib/schema/schemas";
 import { useWorkspaceSchemas } from "../lib/schema/WorkspaceSchemaProvider";
 import { listDir, readText } from "../lib/tauri";
-import { ttsGenerateScene, ttsSegmentsFromBlocks, ttsStatus } from "../lib/tts";
+import {
+  ttsGenerateScene,
+  ttsSceneMatches,
+  ttsSegmentsFromBlocks,
+  ttsStatus,
+  type TtsSegment,
+} from "../lib/tts";
 import { useStatus } from "../state/status";
 
 type ScriptListViewProps = {
@@ -90,9 +101,11 @@ export function ScriptListView({
     total: number;
     current: string;
   } | null>(null);
+  const [ttsPreparing, setTtsPreparing] = useState(false);
   const [ttsDone, setTtsDone] = useState<string | null>(null);
   const [ttsFailures, setTtsFailures] = useState<string[]>([]);
   const ttsCancelRef = useRef(false);
+  const ttsBusyRef = useRef(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -109,43 +122,78 @@ export function ScriptListView({
   }, [workspace]);
 
   const generateAllTts = async () => {
-    if (!data || ttsProgress) return;
+    if (!data || ttsBusyRef.current) return;
     const rows = data.chapters.flatMap((chapter) => chapter.rows);
     if (rows.length === 0) return;
+    ttsBusyRef.current = true;
     ttsCancelRef.current = false;
+    setTtsPreparing(true);
     setTtsDone(null);
     setTtsFailures([]);
-    setTtsProgress({ done: 0, total: rows.length, current: "" });
-    let characterIdByName: Record<string, string> = {};
-    try {
-      const characters = await listEntities(`${workspace}/cast`, characterSchema);
-      characterIdByName = Object.fromEntries(
-        characters.map((entry) => [normalizeSpeakerName(entry.title), entry.id]),
-      );
-    } catch {
-      // Without cast the notes still read: unknown speakers use the default voice.
-    }
-    const failures: string[] = [];
-    let done = 0;
-    for (const row of rows) {
-      if (ttsCancelRef.current) break;
-      setTtsProgress({ done, total: rows.length, current: row.title });
-      try {
-        const doc = await readText(row.path);
-        const segments = ttsSegmentsFromBlocks(
-          parseScriptForReading(doc.content),
-          characterIdByName,
-        );
-        await ttsGenerateScene(workspace, row.id, segments, false);
-      } catch (reason) {
-        failures.push(`${row.title}: ${errorMessage(reason)}`);
-      }
-      done += 1;
-      setTtsProgress({ done, total: rows.length, current: row.title });
-    }
-    setTtsFailures(failures);
-    setTtsDone(t.tts.batchDone(done, failures.length));
     setTtsProgress(null);
+    try {
+      let characterIdByName: Record<string, string> = {};
+      try {
+        const characters = await listEntities(`${workspace}/cast`, characterSchema);
+        characterIdByName = Object.fromEntries(
+          characters.map((entry) => [normalizeSpeakerName(entry.title), entry.id]),
+        );
+      } catch {
+        // Without cast the notes still read: unknown speakers use the default voice.
+      }
+      const failures: string[] = [];
+      const pending: Array<{ row: ScriptListRow; segments: TtsSegment[] }> = [];
+      let upToDate = 0;
+      // Check the same cache key used by generation before showing progress:
+      // unchanged scenes are skipped instead of being listed as regenerated.
+      for (const row of rows) {
+        let segments: TtsSegment[];
+        try {
+          const doc = await readText(row.path);
+          segments = ttsSegmentsFromBlocks(
+            parseScriptForReading(doc.content),
+            characterIdByName,
+          );
+        } catch (reason) {
+          failures.push(`${row.title}: ${errorMessage(reason)}`);
+          continue;
+        }
+        let matches = false;
+        try {
+          matches = await ttsSceneMatches(workspace, row.id, segments);
+        } catch {
+          // Missing voices or an empty scene will be reported when generating.
+          matches = false;
+        }
+        if (matches) upToDate += 1;
+        else pending.push({ row, segments });
+      }
+      if (pending.length === 0) {
+        setTtsFailures(failures);
+        if (failures.length === 0) setTtsDone(t.tts.batchUpToDate);
+        return;
+      }
+      setTtsPreparing(false);
+      setTtsProgress({ done: 0, total: pending.length, current: "" });
+      let done = 0;
+      for (const { row, segments } of pending) {
+        if (ttsCancelRef.current) break;
+        setTtsProgress({ done, total: pending.length, current: row.title });
+        try {
+          await ttsGenerateScene(workspace, row.id, segments, false);
+        } catch (reason) {
+          failures.push(`${row.title}: ${errorMessage(reason)}`);
+        }
+        done += 1;
+        setTtsProgress({ done, total: pending.length, current: row.title });
+      }
+      setTtsFailures(failures);
+      setTtsDone(t.tts.batchDone(done, failures.length, upToDate));
+    } finally {
+      setTtsPreparing(false);
+      ttsBusyRef.current = false;
+      setTtsProgress(null);
+    }
   };
 
   useEffect(() => {
@@ -257,10 +305,16 @@ export function ScriptListView({
                   className="btn"
                   onClick={() => void generateAllTts()}
                   title={t.tts.generate}
-                  disabled={Boolean(ttsProgress) || Boolean(data && data.drafts === 0)}
+                  disabled={
+                    ttsPreparing || Boolean(ttsProgress) || Boolean(data && data.drafts === 0)
+                  }
                 >
-                  {ttsProgress ? <Loader2 className="spin" /> : <Volume2 />}
-                  {ttsProgress ? t.tts.generating : t.tts.generate}
+                  {ttsPreparing || ttsProgress ? (
+                    <Loader2 className="spin" />
+                  ) : (
+                    <Volume2 />
+                  )}
+                  {ttsPreparing || ttsProgress ? t.tts.generating : t.tts.generate}
                 </button>
               )}
               <button

@@ -951,8 +951,7 @@ pub fn tts_scene_matches(
     Ok(read_index(workspace)
         .scenes
         .get(scene_id)
-        .map(|entry| entry.hash == hash)
-        .unwrap_or(false))
+        .is_some_and(|entry| entry.hash == hash && workspace.join(&entry.file).is_file()))
 }
 
 /// Removes generated speech files: one scene, or every scene of the project.
@@ -1073,5 +1072,50 @@ mod tests {
         assert_eq!(voice_for(&config, &speech("")), "Marcos");
         config.narrator_voice.clear();
         assert_eq!(voice_for(&config, &speech("")), "Noa");
+    }
+
+    #[test]
+    fn scene_matches_requires_the_audio_file_to_exist() {
+        let root = std::env::temp_dir().join(format!(
+            "novelroot-tts-match-test-{}",
+            std::process::id()
+        ));
+        let _ = fs::remove_dir_all(&root);
+        fs::create_dir_all(meta_dir(&root)).unwrap();
+        let mut config = TtsConfig::default();
+        config.narrator_voice = "Noa".into();
+        config.model_dir = "model".into();
+        write_config(&root, &config).unwrap();
+        let segments = || {
+            vec![TtsSegment {
+                speaker: String::new(),
+                speaker_name: String::new(),
+                text: "Hola".into(),
+            }]
+        };
+        let effective = effective_config(read_config(&root).unwrap());
+        let prepared = prepare_segments(&effective, &segments()).unwrap();
+        let hash = scene_hash("c1_01", &effective, &prepared);
+        let relative = ".novelroot/tts/c1_01.wav".to_string();
+        fs::create_dir_all(root.join(".novelroot/tts")).unwrap();
+        let mut index = read_index(&root);
+        index.scenes.insert(
+            "c1_01".into(),
+            TtsIndexEntry {
+                hash,
+                file: relative.clone(),
+                format: "wav".into(),
+                duration_ms: 0,
+                lines: prepared.len(),
+                generated_at: String::new(),
+            },
+        );
+        write_index(&root, &index).unwrap();
+
+        let workspace = root.to_string_lossy().into_owned();
+        assert!(!tts_scene_matches(workspace.clone(), "c1_01".into(), segments()).unwrap());
+        fs::write(root.join(&relative), b"RIFF").unwrap();
+        assert!(tts_scene_matches(workspace, "c1_01".into(), segments()).unwrap());
+        let _ = fs::remove_dir_all(&root);
     }
 }

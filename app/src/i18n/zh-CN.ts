@@ -421,8 +421,11 @@ export const zhCN: Dictionary = {
 
     lines: (count: number) => `${count} 行`,
     batchProgress: (done: number, total: number) => `${done} / ${total} 个场景`,
-    batchDone: (count: number, failed: number) =>
-      `${count} 个场景已有音频${failed > 0 ? ` · ${failed} 个失败` : ""}。`,
+    batchUpToDate: "所有场景音频均为最新。",
+    batchDone: (count: number, failed: number, upToDate = 0) =>
+      `${count} 个场景已重新生成` +
+      `${upToDate > 0 ? ` · ${upToDate} 个已是最新` : ""}` +
+      `${failed > 0 ? ` · ${failed} 个失败` : ""}。`,
   },
   status: {
     local: "本地",

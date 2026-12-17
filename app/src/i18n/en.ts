@@ -431,8 +431,11 @@ export const en: Dictionary = {
 
     lines: (count: number) => `${count} ${count === 1 ? "line" : "lines"}`,
     batchProgress: (done: number, total: number) => `${done} of ${total} scenes`,
-    batchDone: (count: number, failed: number) =>
-      `${count} scenes with audio${failed > 0 ? ` · ${failed} failed` : ""}.`,
+    batchUpToDate: "All scene audio is already up to date.",
+    batchDone: (count: number, failed: number, upToDate = 0) =>
+      `${count} ${count === 1 ? "scene regenerated" : "scenes regenerated"}` +
+      `${upToDate > 0 ? ` · ${upToDate} already up to date` : ""}` +
+      `${failed > 0 ? ` · ${failed} failed` : ""}.`,
   },
   status: {
     local: "local",

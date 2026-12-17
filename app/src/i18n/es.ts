@@ -437,8 +437,11 @@ export const es = {
 
     lines: (count: number) => `${count} ${count === 1 ? "línea" : "líneas"}`,
     batchProgress: (done: number, total: number) => `${done} de ${total} escenas`,
-    batchDone: (count: number, failed: number) =>
-      `${count} escenas con audio${failed > 0 ? ` · ${failed} con error` : ""}.`,
+    batchUpToDate: "Todo el audio ya está al día.",
+    batchDone: (count: number, failed: number, upToDate = 0) =>
+      `${count} ${count === 1 ? "escena regenerada" : "escenas regeneradas"}` +
+      `${upToDate > 0 ? ` · ${upToDate} ya ${upToDate === 1 ? "estaba" : "estaban"} al día` : ""}` +
+      `${failed > 0 ? ` · ${failed} con error` : ""}.`,
   },
   status: {
     local: "local",
